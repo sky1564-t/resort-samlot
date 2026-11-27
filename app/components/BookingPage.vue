@@ -30,10 +30,32 @@ const {
   submit
 } = useBooking()
 
+const toLocalIso = (d: Date) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const todayIso = toLocalIso(new Date())
+
+watch(
+  () => form.checkIn,
+  (newIn) => {
+    if (!newIn) return
+    if (!form.checkOut || form.checkOut <= newIn) {
+      const [y, m, d] = newIn.split('-').map(Number)
+      if (y && m && d) {
+        form.checkOut = toLocalIso(new Date(y, m - 1, d + 1))
+      }
+    }
+  }
+)
+
 const inputClass =
-  'w-full rounded-xl sm:rounded-2xl bg-black/20 border border-white/10 p-3 sm:p-4 text-sm sm:text-base text-white outline-none transition-all placeholder:text-white/40 focus:border-white/30 focus:bg-black/40 focus:ring-1 focus:ring-white/30 backdrop-blur-md'
+  'w-full rounded-xl sm:rounded-2xl bg-black/25 border border-white/15 px-4 py-3 sm:py-3.5 text-sm sm:text-base text-white outline-none transition-all placeholder:text-white/40 focus:border-[#D4AF37] focus:bg-black/40 backdrop-blur-md'
 const labelClass =
-  'mb-1 sm:mb-2 block text-xs sm:text-sm font-medium text-white/80 ml-1 sm:ml-2'
+  'mb-1.5 sm:mb-2 block text-xs sm:text-sm font-medium text-white/80 ml-1 sm:ml-2'
 </script>
 
 <template>
@@ -54,11 +76,11 @@ const labelClass =
     <div class="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col px-4 pb-12 sm:px-6 md:pb-16 lg:px-8 lg:pb-20">
 
       <!-- HERO -->
-      <header class="mb-12 pt-[100px] text-center sm:mb-16 lg:mb-20 lg:pt-[140px]">
-        <p class="mb-2 sm:mb-3 text-[10px] sm:text-xs uppercase tracking-[0.3em] sm:tracking-[0.4em] text-white/60">
+      <header class="mb-10 pt-[100px] text-center sm:mb-14 lg:mb-16 lg:pt-[140px]">
+        <p class="mb-2 sm:mb-3 text-[10px] sm:text-xs uppercase tracking-[0.3em] sm:tracking-[0.4em] text-[#D4AF37]">
           {{ hero?.eyebrow || 'Reservation' }}
         </p>
-        <h1 class="font-serif text-4xl text-white sm:text-5xl md:text-6xl lg:text-7xl">
+        <h1 class="font-serif text-3xl text-white sm:text-5xl md:text-6xl lg:text-7xl">
           {{ hero?.title || 'Book Your Stay' }}
         </h1>
       </header>
@@ -66,24 +88,24 @@ const labelClass =
       <!-- SUCCESS -->
       <div
         v-if="status === 'sent'"
-        class="mx-auto w-full max-w-2xl rounded-[28px] md:rounded-[32px] xl:rounded-[36px] border border-white/20 bg-white/95 p-8 md:p-12 text-center text-neutral-900 backdrop-blur-xl shadow-[0_30px_100px_rgba(0,0,0,0.12)]"
+        class="mx-auto w-full max-w-2xl rounded-[28px] md:rounded-[32px] xl:rounded-[36px] border border-white/20 bg-white/95 p-6 sm:p-8 md:p-12 text-center text-neutral-900 backdrop-blur-xl shadow-[0_30px_100px_rgba(0,0,0,0.12)]"
       >
         <p class="text-xs font-semibold uppercase tracking-[0.25em] text-[#4e733c]">
           Reservation Confirmed
         </p>
-        <h2 class="mt-3 font-serif text-3xl md:text-4xl text-neutral-900">
+        <h2 class="mt-3 font-serif text-2xl sm:text-3xl md:text-4xl text-neutral-900">
           Thank You, {{ form.firstName }}
         </h2>
         <p class="mt-4 text-sm text-neutral-600">
           Your booking request has been received. Please save your reservation code below.
         </p>
 
-        <div class="my-8 rounded-2xl bg-neutral-100 p-6">
+        <div class="my-6 sm:my-8 rounded-2xl bg-neutral-100 p-5 sm:p-6">
           <p class="text-xs uppercase tracking-widest text-neutral-500">Booking Code</p>
-          <p class="mt-2 font-mono text-2xl font-bold text-[#1D3527]">
+          <p class="mt-2 font-mono text-xl sm:text-2xl font-bold text-[#1D3527] break-all">
             {{ bookingCode }}
           </p>
-          <p class="mt-3 text-sm text-neutral-600">
+          <p class="mt-3 text-xs sm:text-sm text-neutral-600">
             {{ form.room }} • {{ form.checkIn }} → {{ form.checkOut }} ({{ nights }} night{{ nights > 1 ? 's' : '' }})
           </p>
           <p class="mt-1 text-lg font-bold text-[#D4AF37]">
@@ -93,7 +115,7 @@ const labelClass =
 
         <button
           type="button"
-          class="rounded-xl sm:rounded-2xl bg-[#1D3527] px-8 py-4 text-sm sm:text-base font-semibold text-white transition-all hover:bg-[#2b4e38]"
+          class="w-full sm:w-auto rounded-xl sm:rounded-2xl bg-[#1D3527] px-8 py-3.5 sm:py-4 text-sm sm:text-base font-semibold text-white transition-all hover:bg-[#2b4e38] cursor-pointer"
           @click="reset"
         >
           Make Another Reservation
@@ -103,12 +125,12 @@ const labelClass =
       <!-- LOADING -->
       <div
         v-else-if="status === 'sending'"
-        class="mx-auto w-full max-w-xl rounded-3xl sm:rounded-[2.5rem] bg-white/10 p-5 sm:p-8 md:p-10 shadow-2xl backdrop-blur-2xl border border-white/10 text-center"
+        class="mx-auto w-full max-w-xl rounded-3xl sm:rounded-[2.5rem] bg-white/10 p-6 sm:p-8 md:p-10 shadow-2xl backdrop-blur-2xl border border-white/10 text-center"
       >
         <h2 class="font-serif text-xl sm:text-2xl md:text-3xl">
           Processing Reservation
         </h2>
-        <p class="mt-4 text-white/60">
+        <p class="mt-4 text-sm sm:text-base text-white/60">
           Please wait while we submit your reservation request.
         </p>
       </div>
@@ -116,17 +138,17 @@ const labelClass =
       <!-- ERROR -->
       <div
         v-else-if="status === 'error'"
-        class="mx-auto w-full max-w-xl rounded-3xl sm:rounded-[2.5rem] bg-white/10 p-5 sm:p-8 md:p-10 shadow-2xl backdrop-blur-2xl border border-red-500/20 text-center"
+        class="mx-auto w-full max-w-xl rounded-3xl sm:rounded-[2.5rem] bg-white/10 p-6 sm:p-8 md:p-10 shadow-2xl backdrop-blur-2xl border border-red-500/20 text-center"
       >
         <h2 class="font-serif text-xl sm:text-2xl md:text-3xl">
           Reservation Failed
         </h2>
-        <p class="mt-4 text-red-300">
+        <p class="mt-4 text-sm sm:text-base text-red-300">
           {{ serverError }}
         </p>
         <button
           type="button"
-          class="mt-8 w-full sm:w-auto rounded-xl sm:rounded-2xl bg-[#D4AF37] px-6 py-3 sm:px-8 sm:py-4 text-sm sm:text-base font-semibold text-black transition-all hover:bg-[#c89c2b]"
+          class="mt-8 w-full sm:w-auto rounded-xl sm:rounded-2xl bg-[#D4AF37] px-6 py-3 sm:px-8 sm:py-4 text-sm sm:text-base font-semibold text-black transition-all hover:bg-[#c89c2b] cursor-pointer"
           @click="reset"
         >
           Try Again
@@ -136,6 +158,7 @@ const labelClass =
       <!-- BOOKING FORM + SIDEBAR -->
       <div
         v-else
+        id="booking-form"
         class="grid gap-6 sm:gap-8 lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_400px] lg:gap-10 xl:gap-12 lg:items-start"
       >
 
@@ -153,7 +176,7 @@ const labelClass =
             <!-- Room -->
             <div class="col-span-1 sm:col-span-2">
               <label :class="labelClass">Room</label>
-              <select v-model="form.room" :class="inputClass">
+              <select v-model="form.room" :class="[inputClass, 'cursor-pointer '] ">
                 <option value="" disabled class="bg-neutral-900 text-white">Select a room...</option>
                 <option v-for="room in rooms" :key="room.id" :value="room.name" class="bg-neutral-900 text-white">
                   {{ room.name }} — ${{ Number(room.price_per_night) }}/night
@@ -169,38 +192,27 @@ const labelClass =
             </div>
 
             <!-- Check In -->
-            <div class="col-span-1">
+            <div class="col-span-1 relative z-20">
               <label :class="labelClass">Check In</label>
-              <div class="relative group cursor-pointer">
-                <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-white/40 transition-colors duration-300 group-hover:text-[#D4AF37]">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <input
-                  v-model="form.checkIn"
-                  type="date"
-                  class="native-date-input w-full cursor-pointer rounded-xl sm:rounded-2xl bg-black/20 border border-white/10 py-3 sm:py-4 pl-12 pr-4 text-sm sm:text-base text-white outline-none transition-all focus:border-white/30 focus:bg-black/40 focus:ring-1 focus:ring-white/30 backdrop-blur-md group-hover:bg-black/30 [color-scheme:light]"
-                >
-              </div>
+              <ResortDatePicker
+                v-model="form.checkIn"
+                placeholder="Select check-in date"
+                :min-date="todayIso"
+                variant="glass"
+              />
               <p v-if="errors.checkIn" class="mt-1 sm:mt-2 ml-1 text-xs sm:text-sm text-red-400">{{ errors.checkIn }}</p>
             </div>
 
             <!-- Check Out -->
-            <div class="col-span-1">
+            <div class="col-span-1 relative z-10">
               <label :class="labelClass">Check Out</label>
-              <div class="relative group cursor-pointer">
-                <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-white/40 transition-colors duration-300 group-hover:text-[#D4AF37]">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <input
-                  v-model="form.checkOut"
-                  type="date"
-                  class="native-date-input w-full cursor-pointer rounded-xl sm:rounded-2xl bg-black/20 border border-white/10 py-3 sm:py-4 pl-12 pr-4 text-sm sm:text-base text-white outline-none transition-all focus:border-white/30 focus:bg-black/40 focus:ring-1 focus:ring-white/30 backdrop-blur-md group-hover:bg-black/30 [color-scheme:light]"
-                >
-              </div>
+              <ResortDatePicker
+                v-model="form.checkOut"
+                placeholder="Select check-out date"
+                :min-date="form.checkIn || todayIso"
+                variant="glass"
+                align="right"
+              />
               <p v-if="errors.checkOut" class="mt-1 sm:mt-2 ml-1 text-xs sm:text-sm text-red-400">{{ errors.checkOut }}</p>
             </div>
 
@@ -257,7 +269,7 @@ const labelClass =
           </div>
 
           <!-- Errors & Submit -->
-          <div v-if="serverError" class="mt-4 sm:mt-6 rounded-xl bg-red-500/20 border border-red-500/30 p-4 text-red-200">
+          <div v-if="serverError" class="mt-4 sm:mt-6 rounded-xl bg-red-500/20 border border-red-500/30 p-4 text-sm text-red-200">
             {{ serverError }}
           </div>
 
@@ -265,7 +277,7 @@ const labelClass =
             <button
               type="submit"
               :disabled="available === false"
-              class="w-full sm:w-auto rounded-xl sm:rounded-2xl bg-[#D4AF37] px-6 py-3 sm:px-8 sm:py-4 text-sm sm:text-base font-semibold text-black transition-all hover:bg-[#c89c2b] active:scale-[0.98] disabled:opacity-50"
+              class="w-full sm:w-auto rounded-xl sm:rounded-2xl bg-[#D4AF37] px-6 py-3.5 sm:px-8 sm:py-4 text-sm sm:text-base font-semibold text-black transition-all hover:bg-[#c89c2b] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
               Confirm Booking
             </button>
@@ -273,12 +285,12 @@ const labelClass =
         </form>
 
         <!-- Sidebar Summary -->
-        <aside class="sticky top-6 sm:top-8 h-fit rounded-3xl sm:rounded-[2.5rem] bg-white/10 p-5 sm:p-8 shadow-2xl backdrop-blur-2xl border border-white/10">
+        <aside class="lg:sticky lg:top-28 h-fit rounded-3xl sm:rounded-[2.5rem] bg-white/10 p-5 sm:p-8 shadow-2xl backdrop-blur-2xl border border-white/10">
           <h3 class="font-serif text-xl sm:text-2xl md:text-3xl">Summary</h3>
           <div class="mt-6 sm:mt-8 space-y-4 sm:space-y-6">
-            <div class="flex justify-between items-center border-b border-white/10 pb-3 sm:pb-4 text-sm sm:text-base">
-              <p class="text-white/60">Room</p>
-              <p class="font-medium text-right max-w-[120px] sm:max-w-[150px] truncate">{{ form.room || 'None selected' }}</p>
+            <div class="flex justify-between items-center gap-3 border-b border-white/10 pb-3 sm:pb-4 text-sm sm:text-base">
+              <p class="text-white/60 shrink-0">Room</p>
+              <p class="font-medium text-right max-w-[160px] sm:max-w-[200px] truncate">{{ form.room || 'None selected' }}</p>
             </div>
             <div class="flex justify-between items-center border-b border-white/10 pb-3 sm:pb-4 text-sm sm:text-base">
               <p class="text-white/60">Check In</p>
@@ -312,19 +324,3 @@ const labelClass =
     </div>
   </div>
 </template>
-
-<style scoped>
-.native-date-input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.native-date-input::-webkit-datetime-edit {
-  padding-left: 0.25rem;
-}
-</style>

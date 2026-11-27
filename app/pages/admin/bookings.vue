@@ -33,7 +33,6 @@ const { data: rooms } = await useAsyncData<Room[]>(
   { default: () => [] }
 )
 
-/* Filters */
 const activeStatus = ref<string>('all')
 const searchQuery = ref('')
 const actionLoadingId = ref<number | null>(null)
@@ -53,7 +52,7 @@ const getGuestFullName = (b: Booking) => {
 }
 
 const getRoomLabel = (b: Booking) => {
-  return b.room_name || b.accommodation_type_name || '-'
+  return b.accommodation_name || b.room_name || b.accommodation_type_name || '-'
 }
 
 const filteredBookings = computed(() => {
@@ -88,7 +87,6 @@ const statusBadge = (status: string) => {
   return map[status] || 'bg-slate-100 text-slate-700'
 }
 
-/* Check-in / Check-out Actions */
 const handleCheckIn = async (booking: Booking) => {
   if (!confirm(`Check in ${getGuestFullName(booking)} (${booking.booking_code})?`)) return
   actionLoadingId.value = booking.id
@@ -115,10 +113,8 @@ const handleCheckOut = async (booking: Booking) => {
   }
 }
 
-/* View Details Modal */
 const selectedBooking = ref<Booking | null>(null)
 
-/* Create Walk-in Booking Modal */
 const showCreateModal = ref(false)
 const creating = ref(false)
 const availabilityMessage = ref('')
@@ -138,6 +134,23 @@ const newBooking = reactive({
   nationality: '',
   notes: ''
 })
+
+watch(
+  () => newBooking.check_in,
+  (newIn) => {
+    if (!newIn) return
+    if (!newBooking.check_out || newBooking.check_out <= newIn) {
+      const [y, m, d] = newIn.split('-').map(Number)
+      if (y && m && d) {
+        const next = new Date(y, m - 1, d + 1)
+        const ny = next.getFullYear()
+        const nm = String(next.getMonth() + 1).padStart(2, '0')
+        const nd = String(next.getDate()).padStart(2, '0')
+        newBooking.check_out = `${ny}-${nm}-${nd}`
+      }
+    }
+  }
+)
 
 const openCreateModal = () => {
   newBooking.accommodation_type_id = rooms.value[0]?.id || 0
@@ -159,6 +172,11 @@ const openCreateModal = () => {
 
 const verifyAvailability = async () => {
   if (!newBooking.accommodation_type_id || !newBooking.check_in || !newBooking.check_out) return
+  if (newBooking.check_out <= newBooking.check_in) {
+    isAvailable.value = false
+    availabilityMessage.value = 'Check-out date must be after check-in date.'
+    return
+  }
   availabilityMessage.value = 'Checking availability...'
   isAvailable.value = null
   try {
@@ -192,6 +210,10 @@ const handleCreateBooking = async () => {
     formError.value = 'Room, Check-in, and Check-out dates are required.'
     return
   }
+  if (newBooking.check_out <= newBooking.check_in) {
+    formError.value = 'Check-out date must be after check-in date.'
+    return
+  }
   if (!newBooking.first_name.trim() || !newBooking.last_name.trim()) {
     formError.value = 'Guest first name and last name are required.'
     return
@@ -200,6 +222,7 @@ const handleCreateBooking = async () => {
   creating.value = true
   try {
     const payload: BookingPayload = {
+      accommodation_type: newBooking.accommodation_type_id,
       accommodation_type_id: newBooking.accommodation_type_id,
       check_in: newBooking.check_in,
       check_out: newBooking.check_out,
@@ -216,7 +239,11 @@ const handleCreateBooking = async () => {
     showCreateModal.value = false
     await refresh()
   } catch (err: any) {
-    formError.value = err?.data?.detail || 'Failed to create booking. Check your fields and try again.'
+    formError.value =
+      err?.data?.detail ||
+      err?.data?.check_out?.[0] ||
+      err?.data?.adults?.[0] ||
+      'Failed to create booking. Check your fields and try again.'
   } finally {
     creating.value = false
   }
@@ -470,22 +497,22 @@ const handleCreateBooking = async () => {
 
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">Check In</label>
-              <input
+              <ResortDatePicker
                 v-model="newBooking.check_in"
-                type="date"
-                required
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D3527] focus:outline-none"
-              >
+                placeholder="Select check-in"
+                variant="admin"
+              />
             </div>
 
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">Check Out</label>
-              <input
+              <ResortDatePicker
                 v-model="newBooking.check_out"
-                type="date"
-                required
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D3527] focus:outline-none"
-              >
+                placeholder="Select check-out"
+                :min-date="newBooking.check_in"
+                variant="admin"
+                align="right"
+              />
             </div>
 
             <div

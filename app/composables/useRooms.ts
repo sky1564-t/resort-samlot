@@ -1,23 +1,20 @@
+// app/composables/useRooms.ts
 import type { Room } from '~/types/room'
 
 export const useRooms = () => {
   const api = useApi()
 
   const availability = ref<{
-    available: number
-    units: string[]
+    available: boolean
+    overlapping_bookings?: number
   } | null>(null)
 
   const availabilityStatus = ref<
-    | 'idle'
-    | 'checking'
-    | 'available'
-    | 'unavailable'
-    | 'error'
+    'idle' | 'checking' | 'available' | 'unavailable' | 'error'
   >('idle')
 
   const getRooms = async () => {
-    return await api.getRooms() as Room[]
+    return (await api.getRooms()) as Room[]
   }
 
   const checkAvailability = async (
@@ -25,51 +22,42 @@ export const useRooms = () => {
     checkIn: string,
     checkOut: string
   ) => {
+    if (!roomId || !checkIn || !checkOut) {
+      availabilityStatus.value = 'idle'
+      return null
+    }
+
     try {
-      availabilityStatus.value =
-        'checking'
+      availabilityStatus.value = 'checking'
 
-      const response: any =
-        await api.checkAvailability(
-          roomId,
-          checkIn,
-          checkOut
-        )
+      const response: any = await api.checkAvailability(
+        roomId,
+        checkIn,
+        checkOut
+      )
 
-      availability.value =
-        response
-
-      availabilityStatus.value =
-        Number(response?.available) > 0
-          ? 'available'
-          : 'unavailable'
+      availability.value = response
+      availabilityStatus.value = Boolean(response?.available)
+        ? 'available'
+        : 'unavailable'
 
       return response
-
     } catch (error) {
-      console.error(error)
-
-      availabilityStatus.value =
-        'error'
-
+      availabilityStatus.value = 'error'
       throw error
     }
   }
 
   const resetAvailability = () => {
     availability.value = null
-
-    availabilityStatus.value =
-      'idle'
+    availabilityStatus.value = 'idle'
   }
 
   return {
     availability,
     availabilityStatus,
-
     getRooms,
-
     checkAvailability,
-    resetAvailability
+    resetAvailability,
   }
 }

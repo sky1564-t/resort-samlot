@@ -2,9 +2,15 @@
 export interface GalleryImage {
   id: number
   title: string
-  category: 'food' | 'rooms' | 'nature' | 'pool' | 'events'
+  description?: string
+  category: 'food' | 'rooms' | 'nature' | 'pool' | 'events' | 'videos'
   category_label?: string
-  image: string
+  type?: 'image' | 'video'
+  media_type?: 'image' | 'video'
+  image: string | null
+  video?: string | null
+  url?: string
+  media_url?: string
   order: number
   is_active: boolean
   created_at?: string

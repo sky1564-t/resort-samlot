@@ -11,6 +11,7 @@ useHead({
 const config = useRuntimeConfig()
 const accessToken = useCookie<string | null>('access_token', { maxAge: 60 * 60 * 24 })
 const refreshToken = useCookie<string | null>('refresh_token', { maxAge: 60 * 60 * 24 * 7 })
+const baseURL = String(config.public.apiBase || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
 
 const form = reactive({
   username: '',
@@ -22,6 +23,7 @@ const errorMessage = ref('')
 
 const handleLogin = async () => {
   errorMessage.value = ''
+  if (loading.value) return
   if (!form.username.trim() || !form.password) {
     errorMessage.value = 'Username and password are required.'
     return
@@ -29,7 +31,7 @@ const handleLogin = async () => {
 
   loading.value = true
   try {
-    const res: any = await $fetch(`${config.public.apiBase}/accounts/login/`, {
+    const res: any = await $fetch(`${baseURL}/accounts/login/`, {
       method: 'POST',
       body: {
         username: form.username.trim(),
@@ -37,7 +39,7 @@ const handleLogin = async () => {
       }
     })
 
-    accessToken.value = res.access || res.token
+    accessToken.value = res.access || res.token || null
     if (res.refresh) {
       refreshToken.value = res.refresh
     }

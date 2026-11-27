@@ -5,4 +5,8 @@ export default defineNuxtRouteMiddleware((to) => {
   if (!token.value && to.path !== '/admin/login') {
     return navigateTo('/admin/login')
   }
+
+  if (token.value && to.path === '/admin/login') {
+    return navigateTo('/admin')
+  }
 })

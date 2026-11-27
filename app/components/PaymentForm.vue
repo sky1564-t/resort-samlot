@@ -34,11 +34,23 @@ const onReceiptChange = (event: Event) => {
   form.receiptPreview = URL.createObjectURL(file)
 }
 
+onUnmounted(() => {
+  if (form.receiptPreview.startsWith('blob:')) {
+    URL.revokeObjectURL(form.receiptPreview)
+  }
+})
+
 const handlePay = async () => {
+  if (submitting.value) return
   errorMessage.value = ''
 
   if (!form.guest_name.trim()) {
     errorMessage.value = 'Please enter your full name.'
+    return
+  }
+
+  if (props.amount <= 0) {
+    errorMessage.value = 'Payment amount must be greater than 0.'
     return
   }
 
@@ -66,7 +78,10 @@ const handlePay = async () => {
     paymentResult.value = res
     emit('success', res)
   } catch (err: any) {
-    errorMessage.value = err?.data?.detail || 'Payment submission failed. Please try again.'
+    errorMessage.value =
+      err?.data?.detail ||
+      err?.data?.amount?.[0] ||
+      'Payment submission failed. Please try again.'
   } finally {
     submitting.value = false
   }

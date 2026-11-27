@@ -13,6 +13,15 @@ const { data: hero } = await useAsyncData('hero-contact', async () => {
   }
 })
 
+const toLocalIso = (d: Date) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const todayIso = toLocalIso(new Date())
+
 const form = reactive({
   name: '',
   phone: '',
@@ -23,6 +32,16 @@ const form = reactive({
   message: '',
   agree: false
 })
+
+watch(
+  () => form.checkIn,
+  (newIn) => {
+    if (!newIn) return
+    if (!form.checkOut || form.checkOut < newIn) {
+      form.checkOut = newIn
+    }
+  }
+)
 
 const inquiryTypes = [
   'General Inquiry',
@@ -68,6 +87,10 @@ const validate = () => {
     errors.email = 'Email is required'
     valid = false
   }
+  if (isReservation.value && form.checkIn && form.checkOut && form.checkOut < form.checkIn) {
+    errors.checkOut = 'Check-out date cannot be before check-in date'
+    valid = false
+  }
   if (!form.agree) {
     errors.agree = 'Please accept the policy'
     valid = false
@@ -77,6 +100,7 @@ const validate = () => {
 }
 
 const submitContact = async () => {
+  if (status.value === 'sending') return
   if (!validate()) return
 
   try {
@@ -95,7 +119,10 @@ const submitContact = async () => {
 
     status.value = 'success'
   } catch (err: any) {
-    errors.backend = err?.data?.detail || 'Failed to send your message. Please try again.'
+    errors.backend =
+      err?.data?.detail ||
+      err?.data?.check_out?.[0] ||
+      'Failed to send your message. Please try again.'
     status.value = 'error'
   }
 }
@@ -184,8 +211,27 @@ const submitContact = async () => {
             </div>
 
             <div v-if="isReservation" class="grid gap-4 sm:grid-cols-2">
-              <input v-model="form.checkIn" type="date" :class="input">
-              <input v-model="form.checkOut" type="date" :class="input">
+              <div>
+                <label :class="label">Check In</label>
+                <ResortDatePicker
+                  v-model="form.checkIn"
+                  placeholder="Check-in date"
+                  :min-date="todayIso"
+                  variant="admin"
+                />
+                <p v-if="errors.checkIn" class="mt-1 text-xs text-red-600">{{ errors.checkIn }}</p>
+              </div>
+              <div>
+                <label :class="label">Check Out</label>
+                <ResortDatePicker
+                  v-model="form.checkOut"
+                  placeholder="Check-out date"
+                  :min-date="form.checkIn || todayIso"
+                  variant="admin"
+                  align="right"
+                />
+                <p v-if="errors.checkOut" class="mt-1 text-xs text-red-600">{{ errors.checkOut }}</p>
+              </div>
             </div>
 
             <textarea v-model="form.message" rows="4" placeholder="Message" :class="input" />

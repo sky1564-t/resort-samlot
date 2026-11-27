@@ -23,10 +23,9 @@ export const useBooking = () => {
     email: '',
     phone: '',
     nationality: '',
-    notes: ''
+    notes: '',
   })
 
-  // Pre-fill guests if passed from the Rooms page widget
   if (route.query.guests === '1 Adult') {
     form.adults = 1
     form.children = 0
@@ -42,7 +41,7 @@ export const useBooking = () => {
   const bookingCode = ref('')
 
   const selectedRoom = computed(() =>
-    rooms.value.find((r) => r.name === form.room) || null
+    rooms.value.find((r) => r.name === form.room || r.slug === form.room) || null
   )
 
   const nights = computed(() => {
@@ -61,17 +60,21 @@ export const useBooking = () => {
     return nights.value * rate.value
   })
 
-  // Live availability check whenever room or dates change
+  let availabilityRequestId = 0
+
   watch(
     () => [selectedRoom.value?.id, form.checkIn, form.checkOut],
     async ([roomId, checkIn, checkOut]) => {
       available.value = null
       if (!roomId || !checkIn || !checkOut || nights.value <= 0) return
 
+      const currentId = ++availabilityRequestId
       try {
         const res: any = await checkAvailability(Number(roomId), String(checkIn), String(checkOut))
+        if (currentId !== availabilityRequestId) return
         available.value = Boolean(res?.available)
       } catch {
+        if (currentId !== availabilityRequestId) return
         available.value = null
       }
     }
@@ -91,6 +94,16 @@ export const useBooking = () => {
     } else if (form.checkIn && nights.value <= 0) {
       errors.checkOut = 'Check-out must be after check-in.'
     }
+    if (form.adults < 1) {
+      errors.adults = 'At least one adult is required.'
+    } else if (selectedRoom.value && form.adults > selectedRoom.value.max_adults) {
+      errors.adults = `Maximum ${selectedRoom.value.max_adults} adults allowed for this room.`
+    }
+    if (form.children < 0) {
+      errors.children = 'Children count cannot be negative.'
+    } else if (selectedRoom.value && form.children > selectedRoom.value.max_children) {
+      errors.children = `Maximum ${selectedRoom.value.max_children} children allowed for this room.`
+    }
     if (!form.firstName.trim()) {
       errors.firstName = 'First name is required.'
     }
@@ -109,31 +122,35 @@ export const useBooking = () => {
 
   const submit = async () => {
     serverError.value = ''
+    if (status.value === 'sending') return
     if (!validate() || !selectedRoom.value) return
 
     status.value = 'sending'
     try {
-      const payload: BookingPayload = {
-        accommodation_type_id: selectedRoom.value.id,
+      const payload: BookingPayload & { accommodation_type: number; total_amount?: number } = {
+        accommodation_type: selectedRoom.value.id,
         check_in: form.checkIn,
         check_out: form.checkOut,
         adults: form.adults,
         children: form.children,
+        total_amount: total.value,
         first_name: form.firstName.trim(),
         last_name: form.lastName.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
         nationality: form.nationality.trim(),
-        notes: form.notes.trim()
+        notes: form.notes.trim(),
       }
 
-      const res = (await createBooking(payload)) as Booking
+      const res = (await createBooking(payload as BookingPayload)) as Booking
       bookingCode.value = res.booking_code
       status.value = 'sent'
     } catch (err: any) {
       serverError.value =
         err?.data?.detail ||
         err?.data?.check_out?.[0] ||
+        err?.data?.adults?.[0] ||
+        err?.data?.accommodation_type?.[0] ||
         'Unable to submit your reservation. Please try again.'
       status.value = 'error'
     }
@@ -159,6 +176,6 @@ export const useBooking = () => {
     total,
     bookingCode,
     reset,
-    submit
+    submit,
   }
 }

@@ -1,5 +1,14 @@
-export const useWebsite = async () => {
-  const api = useApi()
+// app/composables/useWebsite.ts
+export const useWebsite = () => {
+  const { getHeroByPage, getHeroes } = useApi()
 
-  return await api('/website/home/')
+  const getHomeHero = async () => {
+    return await getHeroByPage('home')
+  }
+
+  return {
+    getHomeHero,
+    getHeroByPage,
+    getHeroes,
+  }
 }

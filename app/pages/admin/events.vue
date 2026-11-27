@@ -221,7 +221,11 @@ const handleDelete = async (ev: ResortEvent) => {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">Event Date (Optional)</label>
-              <input v-model="form.event_date" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+              <ResortDatePicker
+                v-model="form.event_date"
+                placeholder="Select event date"
+                variant="admin"
+              />
             </div>
             <div class="flex items-end pb-2">
               <label class="flex items-center gap-2 text-sm font-medium text-slate-700">

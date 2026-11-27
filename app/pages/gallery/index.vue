@@ -33,7 +33,6 @@ const isVideoSource = (url: string, explicitType?: unknown): boolean => {
   return /\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(url)
 }
 
-// 1. Array for your specific videos and 'f' images
 const specificMedia: GalleryMediaItem[] = [
   { type: 'image', src: `${R2_URL}/image/f1.jpg`, title: 'Tropical Paradise' },
   { type: 'video', src: `${R2_URL}/video/v2.mp4`, title: 'Resort Walkthrough' },
@@ -49,10 +48,8 @@ const specificMedia: GalleryMediaItem[] = [
   { type: 'video', src: `${R2_URL}/video/v7.mp4`, title: 'Garden Walkway' },
   { type: 'video', src: `${R2_URL}/video/v8.mp4`, title: 'Garden Walkway' },
   { type: 'image', src: `${R2_URL}/image/f15.jpg`, title: 'Spa & Wellness' },
-  
 ]
 
-// 2. Function to generate images 1.jpg to 35.jpg
 const generateSequentialImages = (start: number, end: number): GalleryMediaItem[] => {
   const images: GalleryMediaItem[] = []
   for (let i = start; i <= end; i++) {
@@ -77,9 +74,20 @@ const gallery = computed<GalleryMediaItem[]>(() => {
 })
 
 const currentIndex = ref<number | null>(null)
+const exploreBatchSize = 20
+const exploreLimit = ref(exploreBatchSize)
+
+const resetExploreLimit = () => {
+  exploreLimit.value = exploreBatchSize
+}
 
 watch(mediaFilter, () => {
   currentIndex.value = null
+  resetExploreLimit()
+})
+
+watch(currentIndex, () => {
+  resetExploreLimit()
 })
 
 const activeMedia = computed(() => {
@@ -87,12 +95,28 @@ const activeMedia = computed(() => {
   return gallery.value[currentIndex.value] ?? null
 })
 
-const moreToExplore = computed(() => {
+const allMoreItems = computed(() => {
   if (currentIndex.value === null) return []
   return gallery.value
     .map((item, index) => ({ item, index }))
     .filter((media) => media.index !== currentIndex.value)
 })
+
+const visibleMoreItems = computed(() =>
+  allMoreItems.value.slice(0, exploreLimit.value)
+)
+
+const remainingMoreCount = computed(() =>
+  Math.max(0, allMoreItems.value.length - visibleMoreItems.value.length)
+)
+
+const seeMore = () => {
+  exploreLimit.value += exploreBatchSize
+}
+
+const showAllMore = () => {
+  exploreLimit.value = allMoreItems.value.length
+}
 
 const scrollToContent = () => {
   setTimeout(() => {
@@ -150,7 +174,6 @@ const loadApiGallery = async () => {
         .filter((item): item is GalleryMediaItem => item !== null)
     }
   } catch {
-    // Keep R2 static gallery active when API is offline
   }
 }
 
@@ -162,12 +185,10 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
 })
-
 </script>
 
 <template>
   <div class="bg-white min-h-screen pb-16 md:pb-24">
-    <!-- HERO SECTION -->
     <section class="relative h-[100vh] overflow-hidden">
       <img src="/picture/21.jpg" alt="Gallery" class="absolute inset-0 h-full w-full object-cover" />
       <div class="absolute inset-0 bg-black/50" />
@@ -186,9 +207,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- Content Anchor -->
     <div id="gallery-content" class="scroll-mt-0">
-      <!-- VIEW 1: GRID -->
       <div v-show="currentIndex === null">
         <section class="py-12 sm:py-16 md:py-24 mx-auto px-2 sm:px-4 md:px-6 lg:px-8 max-w-[1600px]">
           <div class="mb-8 sm:mb-12 md:mb-16 text-center px-4">
@@ -247,7 +266,6 @@ onUnmounted(() => {
               class="group relative mb-2 sm:mb-4 md:mb-6 w-full inline-block overflow-hidden rounded-xl sm:rounded-2xl md:rounded-3xl break-inside-avoid cursor-zoom-in bg-neutral-100 shadow-sm"
               @click="openDetailView(index)"
             >
-              <!-- IMAGE -->
               <img
                 v-if="media.type === 'image'"
                 :src="media.src"
@@ -256,7 +274,6 @@ onUnmounted(() => {
                 loading="lazy"
               />
 
-              <!-- VIDEO -->
               <video
                 v-else-if="media.type === 'video'"
                 :key="media.src"
@@ -274,7 +291,6 @@ onUnmounted(() => {
         </section>
       </div>
 
-      <!-- VIEW 2: FULL WIDTH DETAIL -->
       <div v-if="activeMedia" class="mx-auto px-2 sm:px-4 md:px-8 pt-6 sm:pt-8 md:pt-12 max-w-[1600px]">
         <div class="relative w-full bg-neutral-100 flex items-center justify-center min-h-[50vh] sm:min-h-[70vh] lg:min-h-[85vh] rounded-2xl sm:rounded-[2rem] lg:rounded-[2.5rem] overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.08)] group">
           <button
@@ -287,7 +303,6 @@ onUnmounted(() => {
             </svg>
           </button>
 
-          <!-- Detail Image -->
           <img
             v-if="activeMedia.type === 'image'"
             :src="activeMedia.src"
@@ -295,7 +310,6 @@ onUnmounted(() => {
             class="w-full h-full max-h-[85vh] object-contain"
           />
 
-          <!-- Detail Video -->
           <video
             v-else
             :key="activeMedia.src"
@@ -326,22 +340,21 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- More to explore Grid -->
         <div class="mt-12 sm:mt-16 md:mt-24 pt-8 sm:pt-12 md:pt-16 border-t border-neutral-200 px-2 sm:px-0">
           <h3 class="font-serif text-xl sm:text-2xl md:text-3xl mb-6 sm:mb-8 md:mb-12 text-neutral-900 text-center">More to explore</h3>
-          <div class="columns-2 sm:columns-3 lg:columns-4 xl:columns-5 gap-2 sm:gap-4 md:gap-6">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
             <button
-              v-for="media in moreToExplore"
+              v-for="(media, index) in visibleMoreItems"
               :key="media.item.id ?? `${media.item.src}-${media.index}`"
               type="button"
-              class="group relative mb-2 sm:mb-4 md:mb-6 w-full inline-block overflow-hidden rounded-xl sm:rounded-2xl md:rounded-3xl break-inside-avoid bg-neutral-100 shadow-sm cursor-zoom-in"
+              class="group relative aspect-[4/3] w-full overflow-hidden rounded-xl sm:rounded-2xl md:rounded-3xl cursor-zoom-in bg-neutral-100 shadow-sm"
               @click="openDetailView(media.index)"
             >
               <img
                 v-if="media.item.type === 'image'"
                 :src="media.item.src"
                 :alt="media.item.title"
-                class="w-full h-auto object-cover transition-transform duration-700 group-hover:scale-105"
+                class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 loading="lazy"
               />
 
@@ -349,12 +362,30 @@ onUnmounted(() => {
                 v-else
                 :key="media.item.src"
                 :src="media.item.src"
-                class="w-full h-auto object-cover transition-transform duration-700 group-hover:scale-105"
+                class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 preload="metadata"
                 muted
               />
 
               <div class="absolute inset-0 bg-black/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
+            </button>
+          </div>
+
+          <div v-if="remainingMoreCount > 0" class="mt-8 sm:mt-12 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              @click="seeMore"
+              class="rounded-full bg-[#1D3527] px-7 py-3 text-xs sm:text-sm font-semibold text-[#D4AF37] shadow-sm transition hover:bg-[#2b4e38] cursor-pointer"
+            >
+              See More
+            </button>
+
+            <button
+              type="button"
+              @click="showAllMore"
+              class="rounded-full border border-neutral-300 bg-white px-6 py-3 text-xs sm:text-sm font-semibold text-neutral-800 transition hover:bg-neutral-50 cursor-pointer"
+            >
+              Explore All
             </button>
           </div>
         </div>

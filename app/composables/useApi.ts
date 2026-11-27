@@ -5,6 +5,7 @@ import type { AsyncData, NuxtError, UseFetchOptions } from 'nuxt/app'
 import type { FarmFeature } from '~/types/farm'
 import type { HeroSection } from '~/types/hero'
 import type { GalleryImage } from '~/types/gallery'
+import type { Experience } from '~/types/experience'
 
 export interface PaginatedResponse<T> {
   count: number
@@ -23,6 +24,7 @@ function unwrapList<T>(data: ListOrPaginated<T> | null | undefined): T[] {
 
 export const useApi = () => {
   const config = useRuntimeConfig()
+  const route = useRoute()
   const accessToken = useCookie<string | null>('access_token')
   const refreshToken = useCookie<string | null>('refresh_token')
 
@@ -34,13 +36,12 @@ export const useApi = () => {
       const headers = new Headers(options.headers)
       headers.set('Accept', 'application/json')
 
-      // Do not force application/json when sending FormData so multipart boundary is preserved
       const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
       if (!isFormData && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json')
       }
 
-      if (accessToken.value) {
+      if (accessToken.value && !headers.has('Authorization')) {
         headers.set('Authorization', `Bearer ${accessToken.value}`)
       }
 
@@ -50,7 +51,7 @@ export const useApi = () => {
       if (response.status === 401) {
         accessToken.value = null
         refreshToken.value = null
-        if (import.meta.client) {
+        if (import.meta.client && route.path.startsWith('/admin') && route.path !== '/admin/login') {
           await navigateTo('/admin/login')
         }
       }
@@ -66,23 +67,28 @@ export const useApi = () => {
       $fetch: client as any,
     } as any) as AsyncData<T, NuxtError | undefined>
   }
+
+  /* Payments */
   const getPayments = (params?: { status?: string; method?: string }) => {
-  return client('/payments/', { params })
-}
+    const cleanParams: Record<string, string> = {}
+    if (params?.status && params.status !== 'all') cleanParams.status = params.status
+    if (params?.method && params.method !== 'all') cleanParams.method = params.method
+    return client('/payments/', { params: cleanParams })
+  }
 
-const createPayment = (formData: FormData) => {
-  return client('/payments/', {
-    method: 'POST',
-    body: formData,
-  })
-}
+  const createPayment = (formData: FormData) => {
+    return client('/payments/', {
+      method: 'POST',
+      body: formData,
+    })
+  }
 
-const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
-  return client(`/payments/${id}/verify/`, {
-    method: 'POST',
-    body: { status },
-  })
-}
+  const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
+    return client(`/payments/${id}/verify/`, {
+      method: 'POST',
+      body: { status },
+    })
+  }
 
   return {
     client,
@@ -150,7 +156,7 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
     },
 
     getRoom(slug: string): Promise<Room> {
-      return client<Room>(`/rooms/${slug}/`)
+      return client<Room>(`/rooms/${encodeURIComponent(slug)}/`)
     },
 
     createRoom(formData: FormData): Promise<Room> {
@@ -181,7 +187,7 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
 
     async getHeroByPage(page: string): Promise<HeroSection | null> {
       try {
-        return await client<HeroSection>(`/website/heroes/page/${page}/`)
+        return await client<HeroSection>(`/website/heroes/page/${encodeURIComponent(page)}/`)
       } catch {
         const list = await client<ListOrPaginated<HeroSection>>('/website/heroes/', {
           query: { page },
@@ -212,8 +218,10 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
     },
 
     /* Bookings */
-    async getBookings() {
-      const res = await client<ListOrPaginated<any>>('/bookings/')
+    async getBookings(status?: string) {
+      const query: Record<string, string> = {}
+      if (status && status !== 'all') query.status = status
+      const res = await client<ListOrPaginated<any>>('/bookings/', { query })
       return unwrapList(res)
     },
 
@@ -228,7 +236,7 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
       return client('/bookings/availability/', {
         method: 'GET',
         query: {
-          accommodation_type_id: roomId,
+          accommodation_type: roomId,
           check_in: checkIn,
           check_out: checkOut,
         },
@@ -248,34 +256,38 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
     },
 
     /* Contact Inquiries */
-    async getContacts() {
-      const res = await client<ListOrPaginated<any>>('/cms/contacts/')
+    async getContacts(status?: string) {
+      const query: Record<string, string> = {}
+      if (status && status !== 'all') query.status = status
+      const res = await client<ListOrPaginated<any>>('/cms/inquiries/', { query })
       return unwrapList(res)
     },
 
     submitContact(payload: Record<string, any>) {
-      return client('/cms/contacts/', {
+      return client('/cms/inquiries/', {
         method: 'POST',
         body: payload,
       })
     },
 
     updateContactStatus(id: number, status: string) {
-      return client(`/cms/contacts/${id}/`, {
+      return client(`/cms/inquiries/${id}/`, {
         method: 'PATCH',
         body: { status },
       })
     },
 
     deleteContact(id: number) {
-      return client(`/cms/contacts/${id}/`, {
+      return client(`/cms/inquiries/${id}/`, {
         method: 'DELETE',
       })
     },
 
     /* Restaurant */
-    async getRestaurantItems() {
-      const res = await client<ListOrPaginated<any>>('/cms/restaurant/')
+    async getRestaurantItems(category?: string) {
+      const query: Record<string, string> = {}
+      if (category && category.toLowerCase() !== 'all') query.category = category
+      const res = await client<ListOrPaginated<any>>('/cms/restaurant/', { query })
       return unwrapList(res)
     },
 
@@ -329,9 +341,9 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
 
     /* Gallery */
     async getGallery(category?: string): Promise<GalleryImage[]> {
-      const res = await client<ListOrPaginated<GalleryImage>>('/gallery/', {
-        query: category ? { category } : undefined,
-      })
+      const query: Record<string, string> = {}
+      if (category && category.toLowerCase() !== 'all') query.category = category
+      const res = await client<ListOrPaginated<GalleryImage>>('/gallery/', { query })
       return unwrapList(res)
     },
 
@@ -354,6 +366,33 @@ const verifyPayment = (id: number, status: 'paid' | 'failed' | 'refunded') => {
         method: 'DELETE',
       })
     },
-    
+
+    /* Our Food */
+    async getOurFood(all = false): Promise<GalleryImage[]> {
+      const res = await client<ListOrPaginated<GalleryImage>>('/cms/ourfood/', {
+        query: all ? { all: 'true' } : undefined,
+      })
+      return unwrapList(res)
+    },
+
+    uploadOurFood(formData: FormData): Promise<GalleryImage> {
+      return client<GalleryImage>('/cms/ourfood/', {
+        method: 'POST',
+        body: formData,
+      })
+    },
+
+    updateOurFood(id: number, formData: FormData): Promise<GalleryImage> {
+      return client<GalleryImage>(`/cms/ourfood/${id}/`, {
+        method: 'PATCH',
+        body: formData,
+      })
+    },
+
+    deleteOurFood(id: number): Promise<void> {
+      return client<void>(`/cms/ourfood/${id}/`, {
+        method: 'DELETE',
+      })
+    },
   }
 }

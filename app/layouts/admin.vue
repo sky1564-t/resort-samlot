@@ -1,9 +1,21 @@
 <!-- app/layouts/admin.vue -->
 <script setup lang="ts">
 const route = useRoute()
+const { client } = useApi()
 const sidebarOpen = ref(false)
-const accessToken = useCookie<string | null>('access_token')
-const refreshToken = useCookie<string | null>('refresh_token')
+const showLoginModal = ref(false)
+
+const accessToken = useCookie<string | null>('access_token', { maxAge: 60 * 60 * 24 })
+const refreshToken = useCookie<string | null>('refresh_token', { maxAge: 60 * 60 * 24 * 7 })
+
+const isLoginPage = computed(() => route.path === '/admin/login')
+
+const loginForm = reactive({
+  username: '',
+  password: '',
+})
+const loginLoading = ref(false)
+const loginError = ref('')
 
 type NavIconKey =
   | 'dashboard'
@@ -83,7 +95,58 @@ const isActive = (path: string) => {
   return route.path.startsWith(path)
 }
 
+const openLoginModal = () => {
+  loginForm.username = ''
+  loginForm.password = ''
+  loginError.value = ''
+  showLoginModal.value = true
+}
+
+const handleQuickLogin = async () => {
+  loginError.value = ''
+  if (loginLoading.value) return
+  if (!loginForm.username.trim() || !loginForm.password) {
+    loginError.value = 'Username and password are required.'
+    return
+  }
+
+  loginLoading.value = true
+  try {
+    const res: any = await client('/accounts/login/', {
+      method: 'POST',
+      body: {
+        username: loginForm.username.trim(),
+        password: loginForm.password,
+      },
+    })
+
+    accessToken.value = res.access || res.token || null
+    if (res.refresh) {
+      refreshToken.value = res.refresh
+    }
+
+    showLoginModal.value = false
+    await navigateTo('/admin')
+  } catch (err: any) {
+    loginError.value =
+      err?.data?.detail || 'Invalid credentials. Please check your username and password.'
+  } finally {
+    loginLoading.value = false
+  }
+}
+
 const logout = async () => {
+  const currentRefresh = refreshToken.value
+  if (currentRefresh && accessToken.value) {
+    try {
+      await client('/accounts/logout/', {
+        method: 'POST',
+        body: { refresh: currentRefresh },
+      })
+    } catch {
+      // Ignore network/token errors so local sign-out always completes
+    }
+  }
   accessToken.value = null
   refreshToken.value = null
   await navigateTo('/admin/login')
@@ -91,7 +154,11 @@ const logout = async () => {
 </script>
 
 <template>
-  <div class="min-h-screen flex bg-[#f6f8f7] text-slate-900 selection:bg-amber-200 selection:text-emerald-950">
+  <template v-if="isLoginPage">
+    <slot />
+  </template>
+
+  <div v-else class="min-h-screen flex bg-[#f6f8f7] text-slate-900 selection:bg-amber-200 selection:text-emerald-950">
     <!-- Mobile Overlay -->
     <Transition
       enter-active-class="transition-opacity duration-200"
@@ -111,19 +178,19 @@ const logout = async () => {
     <!-- Sidebar -->
     <aside
       :class="[
-        'fixed inset-y-0 left-0 z-40 w-64 bg-gradient-to-b from-[#052920] via-emerald-950 to-[#041f18] text-emerald-50 flex flex-col border-r border-emerald-900/80 shadow-xl lg:shadow-none transition-transform duration-200 ease-out lg:static lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 w-64 bg-black text-white flex flex-col border-r border-neutral-800 transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 shrink-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
       ]"
     >
       <!-- Brand Header -->
       <div class="h-16 flex items-center justify-between px-5 border-b border-emerald-800/60 bg-black/15">
         <NuxtLink to="/admin" class="flex items-center gap-3 group" @click="sidebarOpen = false">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-emerald-950 flex items-center justify-center shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6 3h12l4 6-10 12L2 9l4-6z" />
-              <path d="M2 9h20" />
-              <path d="M10 3l-2 6 4 12 4-12-2-6" />
-            </svg>
+          <div class="w-9 h-9 rounded-xl bg-white/95 p-1 flex items-center justify-center shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform overflow-hidden shrink-0">
+            <img
+              src="/logo/logo-b.png"
+              alt="Samlot Diamond Resort"
+              class="h-full w-full object-contain"
+            >
           </div>
           <div>
             <p class="text-sm font-bold tracking-wide text-amber-400">SAMLOT DIAMOND</p>
@@ -179,51 +246,42 @@ const logout = async () => {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <!-- Dashboard -->
                     <template v-if="item.icon === 'dashboard'">
                       <rect x="3" y="3" width="7" height="9" rx="1.5" />
                       <rect x="14" y="3" width="7" height="5" rx="1.5" />
                       <rect x="14" y="12" width="7" height="9" rx="1.5" />
                       <rect x="3" y="16" width="7" height="5" rx="1.5" />
                     </template>
-                    <!-- Bookings -->
                     <template v-else-if="item.icon === 'bookings'">
                       <rect x="3" y="4" width="18" height="18" rx="2" />
                       <path d="M16 2v4M8 2v4M3 10h18" />
                     </template>
-                    <!-- Rooms & Villas -->
                     <template v-else-if="item.icon === 'rooms'">
                       <path d="M3 10.5L12 3l9 7.5" />
                       <path d="M5 9.5V20h14V9.5" />
                       <path d="M9 20v-6h6v6" />
                     </template>
-                    <!-- Guests -->
                     <template v-else-if="item.icon === 'guests'">
                       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                       <circle cx="9" cy="7" r="4" />
                       <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                     </template>
-                    <!-- Payments -->
                     <template v-else-if="item.icon === 'payments'">
                       <rect x="2" y="5" width="20" height="14" rx="2" />
                       <path d="M2 10h20" />
                     </template>
-                    <!-- Website Settings -->
                     <template v-else-if="item.icon === 'website'">
                       <circle cx="12" cy="12" r="10" />
                       <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                     </template>
-                    <!-- CMS Pages -->
                     <template v-else-if="item.icon === 'cms'">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                       <path d="M14 2v6h6M8 13h8M8 17h6" />
                     </template>
-                    <!-- Blog Posts -->
                     <template v-else-if="item.icon === 'blog'">
                       <path d="M12 20h9" />
                       <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                     </template>
-                    <!-- Gallery -->
                     <template v-else-if="item.icon === 'gallery'">
                       <rect x="3" y="3" width="18" height="18" rx="2" />
                       <circle cx="8.5" cy="8.5" r="1.5" />
@@ -234,22 +292,18 @@ const logout = async () => {
                       <circle cx="8.5" cy="8.5" r="1.5" />
                       <path d="M21 15l-5-5L5 21" />
                     </template>
-                    <!-- Reports -->
                     <template v-else-if="item.icon === 'reports'">
                       <path d="M3 3v18h18" />
                       <path d="M7 14l4-4 3 3 5-6" />
                     </template>
-                    <!-- Notifications -->
                     <template v-else-if="item.icon === 'notifications'">
                       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </template>
-                    <!-- Audit Logs -->
                     <template v-else-if="item.icon === 'audits'">
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                       <path d="M9 12l2 2 4-4" />
                     </template>
-                    <!-- Accounts & Staff -->
                     <template v-else-if="item.icon === 'accounts'">
                       <circle cx="12" cy="8" r="4" />
                       <path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" />
@@ -269,8 +323,16 @@ const logout = async () => {
         </div>
       </nav>
 
-      <!-- Sidebar Footer / Sign Out -->
-      <div class="p-3.5 border-t border-emerald-800/60 bg-black/15">
+      <!-- Sidebar Footer / Login & Sign Out -->
+      <div class="p-3.5 border-t border-emerald-800/60 bg-black/15 space-y-2">
+        <button
+          type="button"
+          @click="openLoginModal"
+          class="w-full flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/30 transition-all duration-150 cursor-pointer"
+        >
+          <span>{{ accessToken ? 'Switch Admin Account' : 'Admin Login' }}</span>
+        </button>
+
         <button
           type="button"
           @click="logout"
@@ -331,12 +393,14 @@ const logout = async () => {
             </svg>
           </NuxtLink>
 
-          <div
-            title="Admin Account"
-            class="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-900 to-emerald-950 text-amber-400 border border-amber-400/30 flex items-center justify-center text-xs font-bold shadow-sm select-none"
+          <button
+            type="button"
+            @click="openLoginModal"
+            title="Admin Account / Login"
+            class="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-900 to-emerald-950 text-amber-400 border border-amber-400/30 flex items-center justify-center text-xs font-bold shadow-sm select-none cursor-pointer"
           >
             AD
-          </div>
+          </button>
         </div>
       </header>
 
@@ -344,6 +408,83 @@ const logout = async () => {
       <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
         <slot />
       </main>
+    </div>
+
+    <!-- Quick Admin Login Modal -->
+    <div
+      v-if="showLoginModal"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      @click.self="showLoginModal = false"
+    >
+      <div class="w-full max-w-md rounded-2xl bg-white p-6 sm:p-8 shadow-2xl border border-slate-200">
+        <div class="mb-6 flex items-start justify-between">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.2em] text-amber-600">
+              Samlot Diamond Resort
+            </p>
+            <h2 class="mt-1 text-2xl font-bold text-slate-900">
+              Admin Sign In
+            </h2>
+          </div>
+          <button
+            type="button"
+            @click="showLoginModal = false"
+            class="text-slate-400 hover:text-slate-700 text-lg leading-none cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div v-if="loginError" class="mb-4 rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+          {{ loginError }}
+        </div>
+
+        <form @submit.prevent="handleQuickLogin" class="space-y-4">
+          <div>
+            <label class="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Username / Email
+            </label>
+            <input
+              v-model="loginForm.username"
+              type="text"
+              required
+              autocomplete="username"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-800 focus:outline-none"
+            >
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Password
+            </label>
+            <input
+              v-model="loginForm.password"
+              type="password"
+              required
+              autocomplete="current-password"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-800 focus:outline-none"
+            >
+          </div>
+
+          <div class="flex items-center justify-between pt-2 gap-3">
+            <NuxtLink
+              to="/admin/login"
+              @click="showLoginModal = false"
+              class="text-xs font-medium text-emerald-800 hover:underline"
+            >
+              Full Login Page
+            </NuxtLink>
+
+            <button
+              type="submit"
+              :disabled="loginLoading"
+              class="rounded-xl bg-emerald-950 px-5 py-2.5 text-sm font-semibold text-amber-400 hover:bg-emerald-900 disabled:opacity-60 cursor-pointer"
+            >
+              {{ loginLoading ? 'Signing in...' : 'Sign In' }}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </template>

@@ -4,7 +4,7 @@ import { ref, computed } from 'vue'
 import type { GalleryImage } from '~/types/gallery'
 
 const R2_URL = 'https://pub-0c542abde828459785e3d8da1a74270d.r2.dev'
-const { getGallery } = useApi()
+const { getOurFood, getGallery } = useApi()
 
 const normalizeImageUrl = (raw: unknown): string => {
   if (!raw || typeof raw !== 'string') return ''
@@ -15,12 +15,16 @@ const normalizeImageUrl = (raw: unknown): string => {
   return `${R2_URL}/${url.replace(/^\/+/, '')}`
 }
 
-const { data: foodItems, pending } = await useAsyncData<GalleryImage[]>(
+const { data: foodItems, pending } = await useAsyncData<Array<GalleryImage & { image: string }>>(
   'public-ourfood',
   async () => {
     try {
-      const res: any = await getGallery('food')
-      const list = Array.isArray(res) ? res : (res?.results || [])
+      const primary = await getOurFood(false)
+      const source =
+        Array.isArray(primary) && primary.length > 0
+          ? primary
+          : await getGallery('food')
+      const list = Array.isArray(source) ? source : ((source as any)?.results || [])
       return list
         .filter((item: any) => item?.is_active !== false)
         .sort((a: any, b: any) => (a?.order ?? 0) - (b?.order ?? 0))
@@ -28,6 +32,7 @@ const { data: foodItems, pending } = await useAsyncData<GalleryImage[]>(
           ...item,
           image: normalizeImageUrl(item?.url || item?.media_url || item?.image)
         }))
+        .filter((item: any) => Boolean(item.image))
     } catch {
       return []
     }
@@ -35,7 +40,6 @@ const { data: foodItems, pending } = await useAsyncData<GalleryImage[]>(
   { default: () => [] }
 )
 
-// State to manage the "More to explore" button on mobile
 const showAllMobile = ref(false)
 
 const mobileItems = computed(() =>
@@ -45,7 +49,6 @@ const mobileItems = computed(() =>
 
 <template>
   <section class="bg-[#F8F7F4] py-16 md:py-24">
-    <!-- Header -->
     <div class="mx-auto mb-10 md:mb-16 max-w-7xl px-4 sm:px-6 text-center">
       <p class="mb-2 md:mb-3 font-['Cinzel'] text-xs sm:text-sm uppercase tracking-[4px] md:tracking-[6px] text-[#D4AF37]">
         Gallery
@@ -59,15 +62,11 @@ const mobileItems = computed(() =>
     </div>
 
     <ClientOnly>
-      <!-- Loading Skeleton -->
-      <div v-if="pending" class="mx-auto max-w-7xl px-4">
+      <div v-if="pending" class="mx-auto max-w-7xl px-4 sm:px-6">
         <div class="h-[400px] lg:h-[600px] w-full animate-pulse rounded-2xl bg-neutral-200" />
       </div>
 
       <div v-else-if="foodItems.length">
-        <!-- ============================================== -->
-        <!-- DESKTOP VIEW: Horizontal Accordion Strip       -->
-        <!-- ============================================== -->
         <div class="hidden lg:flex h-[600px] xl:h-[750px] w-full bg-[#11211b]">
           <div
             v-for="item in foodItems"
@@ -75,8 +74,10 @@ const mobileItems = computed(() =>
             class="takeaway-strip group relative cursor-pointer overflow-hidden border-r border-white/5 last:border-r-0"
           >
             <img
-              :src="item.image"
+              :src="item.image || undefined"
               :alt="item.title || 'Food Resort'"
+              loading="lazy"
+              decoding="async"
               class="absolute inset-0 h-full w-full object-cover brightness-50 contrast-110 grayscale-[20%] transition-all duration-[2000ms] group-hover:scale-110 group-hover:brightness-75 group-hover:grayscale-0"
             />
             <div class="absolute inset-0 bg-gradient-to-b from-[#11211b]/40 via-transparent to-[#11211b]/80" />
@@ -87,11 +88,7 @@ const mobileItems = computed(() =>
           </div>
         </div>
 
-        <!-- ============================================== -->
-        <!-- MOBILE / TABLET VIEW: Responsive Grid          -->
-        <!-- ============================================== -->
         <div class="block lg:hidden mx-auto px-4 sm:px-6 max-w-5xl">
-          <!-- Image Grid -->
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
             <div
               v-for="item in mobileItems"
@@ -99,15 +96,16 @@ const mobileItems = computed(() =>
               class="relative aspect-[3/4] sm:aspect-[4/5] rounded-xl sm:rounded-2xl overflow-hidden group cursor-pointer bg-neutral-900 shadow-sm"
             >
               <img
-                :src="item.image"
+                :src="item.image || undefined"
                 :alt="item.title || 'Food Resort'"
+                loading="lazy"
+                decoding="async"
                 class="absolute inset-0 h-full w-full object-cover brightness-75 transition-transform duration-700 group-hover:scale-110 group-hover:brightness-100"
               />
               <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-60" />
             </div>
           </div>
 
-          <!-- "More to explore" Button -->
           <div v-if="!showAllMobile && foodItems.length > 4" class="mt-8 flex justify-center">
             <button
               type="button"
@@ -128,16 +126,13 @@ const mobileItems = computed(() =>
       </p>
 
       <template #fallback>
-        <div class="mx-auto max-w-7xl px-4">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6">
           <div class="h-[400px] lg:h-[600px] w-full animate-pulse rounded-2xl bg-neutral-200" />
         </div>
       </template>
     </ClientOnly>
 
-    <!-- ============================================== -->
-    <!-- MAIN CTA (Bottom)                              -->
-    <!-- ============================================== -->
-    <div class="mt-12 md:mt-16 text-center">
+    <div class="mt-12 md:mt-16 px-4 text-center">
       <NuxtLink
         to="/gallery"
         class="inline-flex items-center justify-center rounded-full border border-[#1D3527] px-8 py-3.5 sm:py-4 text-sm sm:text-base font-bold text-[#1D3527] transition hover:bg-[#1D3527] hover:text-white active:scale-95"

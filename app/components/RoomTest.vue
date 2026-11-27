@@ -1,3 +1,4 @@
+<!-- app/components/RoomTest.vue -->
 <script setup lang="ts">
 import type { Room } from '~/types/room'
 
@@ -6,7 +7,7 @@ useHead({
 })
 
 const router = useRouter()
-const { getRooms } = useApi()
+const { getRooms, getHeroByPage } = useApi()
 
 const { data: rooms, pending } = await useAsyncData<Room[]>(
   'public-rooms',
@@ -14,14 +15,42 @@ const { data: rooms, pending } = await useAsyncData<Room[]>(
   { default: () => [] }
 )
 
-const today = new Date().toISOString().split('T')[0]
-const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0]
+const { data: hero } = await useAsyncData('hero-rooms', async () => {
+  try {
+    return await getHeroByPage('rooms')
+  } catch {
+    return null
+  }
+})
+
+const toLocalIso = (d: Date) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const today = toLocalIso(new Date())
+const tomorrow = toLocalIso(new Date(Date.now() + 86400000))
 
 const searchForm = reactive({
   checkIn: today,
   checkOut: tomorrow,
   guests: '2 Adults'
 })
+
+watch(
+  () => searchForm.checkIn,
+  (newIn) => {
+    if (!newIn) return
+    if (!searchForm.checkOut || searchForm.checkOut <= newIn) {
+      const [y, m, d] = newIn.split('-').map(Number)
+      if (y && m && d) {
+        searchForm.checkOut = toLocalIso(new Date(y, m - 1, d + 1))
+      }
+    }
+  }
+)
 
 const handleCheckAvailability = () => {
   router.push({
@@ -42,28 +71,21 @@ const formatRoomMeta = (room: Room) => {
   if (room.size_sqm) parts.push(`${room.size_sqm} m²`)
   return parts.join(' • ')
 }
-const { getHeroByPage } = useApi()
-
-const { data: hero } = await useAsyncData('hero-rooms', async () => {
-  try {
-    return await getHeroByPage('rooms')
-  } catch {
-    return null
-  }
-})
 </script>
 
 <template>
   <div class="bg-[#fcfcfc] text-neutral-900 font-sans min-h-screen">
 
-<!-- SECTION 1: HERO HEADER -->
-    <header class="relative w-full h-[70vh] md:h-[85vh] overflow-hidden bg-slate-900 flex flex-col justify-end">
-      <img
-        :src="hero?.background_image || '/picture/38.jpg'"
-        :alt="hero?.title || 'Breathtaking sunset views of Samlot Diamond Resort'"
-        class="absolute inset-0 w-full h-full object-cover opacity-80 zoom-fade-effect"
-      />
-      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/50 pointer-events-none" />
+    <!-- SECTION 1: HERO HEADER -->
+    <header class="relative z-20 w-full h-[70vh] md:h-[85vh] bg-slate-900 flex flex-col justify-end">
+      <div class="absolute inset-0 overflow-hidden">
+        <img
+          :src="hero?.background_image || '/picture/38.jpg'"
+          :alt="hero?.title || 'Breathtaking sunset views of Samlot Diamond Resort'"
+          class="absolute inset-0 w-full h-full object-cover opacity-80 zoom-fade-effect"
+        />
+        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/50 pointer-events-none" />
+      </div>
 
       <div class="relative z-10 max-w-7xl mx-auto px-6 w-full pb-12 md:pb-20 text-white animate-fade-in-up">
         <span class="text-xs md:text-sm font-semibold tracking-[0.2em] text-[#d4af37] uppercase mb-3 block">
@@ -82,16 +104,27 @@ const { data: hero } = await useAsyncData('hero-rooms', async () => {
         <!-- Dynamic Booking widget -->
         <form
           @submit.prevent="handleCheckAvailability"
-          class="bg-white/95 text-neutral-900 rounded-2xl md:rounded-full p-4 md:p-2 shadow-2xl flex flex-col md:flex-row gap-4 md:gap-2 items-stretch md:items-center max-w-4xl"
+          class="relative z-30 bg-white/95 text-neutral-900 rounded-2xl md:rounded-full p-4 md:p-2 shadow-2xl flex flex-col md:flex-row gap-4 md:gap-2 items-stretch md:items-center max-w-4xl"
         >
           <div class="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-4 px-4 py-2 border-b md:border-b-0 md:border-r border-neutral-200">
             <div>
-              <label class="block text-[10px] uppercase tracking-wider text-neutral-500 font-bold mb-1">Check In</label>
-              <input v-model="searchForm.checkIn" type="date" class="w-full text-xs font-semibold bg-transparent focus:outline-none" />
+              <ResortDatePicker
+                v-model="searchForm.checkIn"
+                label="Check In"
+                placeholder="Add date"
+                :min-date="today"
+                variant="pill"
+              />
             </div>
             <div>
-              <label class="block text-[10px] uppercase tracking-wider text-neutral-500 font-bold mb-1">Check Out</label>
-              <input v-model="searchForm.checkOut" type="date" class="w-full text-xs font-semibold bg-transparent focus:outline-none" />
+              <ResortDatePicker
+                v-model="searchForm.checkOut"
+                label="Check Out"
+                placeholder="Add date"
+                :min-date="searchForm.checkIn || tomorrow"
+                variant="pill"
+                align="right"
+              />
             </div>
             <div class="col-span-2 sm:col-span-1">
               <label class="block text-[10px] uppercase tracking-wider text-neutral-500 font-bold mb-1">Guests</label>
@@ -104,13 +137,14 @@ const { data: hero } = await useAsyncData('hero-rooms', async () => {
           </div>
           <button
             type="submit"
-            class="bg-[#4e733c] hover:bg-[#3b5a2d] text-white px-8 py-4 rounded-xl md:rounded-full font-medium transition duration-300 text-sm md:text-base whitespace-nowrap self-stretch md:self-auto"
+            class="bg-[#4e733c] hover:bg-[#3b5a2d] text-white px-8 py-4 rounded-xl md:rounded-full font-medium transition duration-300 text-sm md:text-base whitespace-nowrap self-stretch md:self-auto cursor-pointer"
           >
             {{ hero?.cta_text || 'Check Availability →' }}
           </button>
         </form>
       </div>
     </header>
+
     <!-- Value Badges -->
     <div class="bg-[#1e2e1a] text-[#ebd8b7] border-b border-[#2d4228] py-8">
       <div class="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">

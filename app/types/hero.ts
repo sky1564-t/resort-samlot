@@ -1,3 +1,4 @@
+// app/types/hero.ts
 export interface HeroSection {
   id: number
   page: string

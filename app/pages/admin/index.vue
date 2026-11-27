@@ -1,23 +1,31 @@
 <!-- app/pages/admin/index.vue -->
 <script setup lang="ts">
+import type { Booking } from '~/types/booking'
+
 definePageMeta({
   layout: 'admin',
   middleware: ['admin-auth'],
   title: 'Dashboard Overview',
 })
 
-interface DashboardSummary {
-  occupancy_rate: number
-  today_checkins: number
-  active_bookings: number
-  monthly_revenue: number
-  rooms_status: {
+interface DashboardStatsResponse {
+  occupancy_rate?: number
+  today_checkins?: number
+  active_bookings?: number
+  monthly_revenue?: number
+  total_bookings?: number
+  pending_bookings?: number
+  checked_in?: number
+  total_revenue?: number
+  total_rooms?: number
+  unread_inquiries?: number
+  rooms_status?: {
     available: number
     occupied: number
     cleaning: number
     maintenance: number
   }
-  recent_bookings: Array<{
+  recent_bookings?: Array<{
     id: number
     booking_code: string
     guest_name: string
@@ -29,21 +37,66 @@ interface DashboardSummary {
   }>
 }
 
-const { useApiFetch } = useApi()
+const { useApiFetch, getBookings } = useApi()
 
-const { data: summary, pending, error, refresh } = await useApiFetch<DashboardSummary>(
-  '/reports/dashboard-summary/',
+const { data: rawStats, pending, error, refresh } = await useApiFetch<DashboardStatsResponse>(
+  '/reports/stats/',
   {
-    default: () => ({
-      occupancy_rate: 0,
-      today_checkins: 0,
-      active_bookings: 0,
-      monthly_revenue: 0,
-      rooms_status: { available: 0, occupied: 0, cleaning: 0, maintenance: 0 },
-      recent_bookings: [],
-    }),
+    default: () => ({}),
   }
 )
+
+const { data: recentBookingRows, refresh: refreshBookings } = await useAsyncData<Booking[]>(
+  'admin-dashboard-recent-bookings',
+  async () => {
+    try {
+      const list = await getBookings()
+      return Array.isArray(list) ? list.slice(0, 8) : []
+    } catch {
+      return []
+    }
+  },
+  { default: () => [] }
+)
+
+const summary = computed(() => {
+  const s = rawStats.value || {}
+  const activeBookings = s.active_bookings ?? s.total_bookings ?? 0
+  const todayCheckins = s.today_checkins ?? s.checked_in ?? 0
+  const monthlyRevenue = s.monthly_revenue ?? s.total_revenue ?? 0
+  const roomsStatus = s.rooms_status ?? {
+    available: s.total_rooms ?? 0,
+    occupied: todayCheckins,
+    cleaning: 0,
+    maintenance: 0,
+  }
+  const recentBookings =
+    s.recent_bookings && s.recent_bookings.length
+      ? s.recent_bookings
+      : recentBookingRows.value.map((b) => ({
+          id: b.id,
+          booking_code: b.booking_code,
+          guest_name: b.guest_name || `${b.first_name || ''} ${b.last_name || ''}`.trim() || 'Guest',
+          room_name: b.accommodation_name || b.room_name || b.accommodation_type_name || '-',
+          check_in: b.check_in,
+          check_out: b.check_out,
+          total_amount: Number(b.total_amount || 0),
+          status: b.status,
+        }))
+
+  return {
+    occupancy_rate: s.occupancy_rate ?? 0,
+    today_checkins: todayCheckins,
+    active_bookings: activeBookings,
+    monthly_revenue: monthlyRevenue,
+    rooms_status: roomsStatus,
+    recent_bookings: recentBookings,
+  }
+})
+
+const handleRefreshAll = async () => {
+  await Promise.all([refresh(), refreshBookings()])
+}
 
 const statusBadge = (status: string) => {
   const styles: Record<string, string> = {
@@ -67,7 +120,7 @@ const statusBadge = (status: string) => {
       </div>
       <div class="flex items-center gap-2">
         <button
-          @click="refresh()"
+          @click="handleRefreshAll"
           class="px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50"
         >
           Refresh
@@ -83,7 +136,7 @@ const statusBadge = (status: string) => {
 
     <!-- Error Banner -->
     <div v-if="error" class="p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-      Unable to load dashboard summary. Verify your Django endpoint <code>/api/reports/dashboard-summary/</code> is running.
+      Unable to load dashboard summary. Verify your Django endpoint <code>/reports/stats/</code> is running.
     </div>
 
     <!-- KPI Cards -->

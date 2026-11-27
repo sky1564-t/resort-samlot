@@ -1,13 +1,31 @@
+<!-- HeroSection.vue -->
+<script setup lang="ts">
+import type { HeroSection } from '~/types/hero'
+
+const { getHeroByPage } = useApi()
+
+const { data: hero } = await useAsyncData<HeroSection | null>(
+  'home-hero-section',
+  async () => {
+    try {
+      return await getHeroByPage('home')
+    } catch {
+      return null
+    }
+  },
+  { default: () => null }
+)
+</script>
+
 <template>
   <section
     class="relative w-full h-[70vh] md:h-[85vh] lg:h-screen overflow-hidden bg-slate-900"
   >
     <!-- Background Image -->
     <div class="relative h-full w-full overflow-hidden bg-black">
-
       <img
-        src="/picture/h1.jpeg"
-        alt="Samlot Diamond Resort"
+        :src="hero?.background_image || '/picture/h1.jpeg'"
+        :alt="hero?.title || 'Samlot Diamond Resort'"
         class="block h-full w-full object-cover animate-[imageFadeIn_1.5s_ease-out_forwards]"
       >
 
@@ -23,47 +41,31 @@
         <div
           class="text-fade-up mx-auto max-w-5xl px-6 text-center text-white"
         >
-
           <!-- Small Label -->
-
           <p
             class="mb-5 font-['Cinzel'] text-xs uppercase tracking-[6px] text-[#D4AF37] md:text-sm"
           >
-            Welcome To
+            {{ hero?.eyebrow || 'Welcome To' }}
           </p>
 
           <!-- Main Title -->
-
           <h1
             class="mb-6 font-['Cinzel'] text-[34px] font-light leading-tight sm:text-[50px] md:text-[70px] lg:text-[85px]"
           >
-            Samlot Diamond Resort
+            {{ hero?.title || 'Samlot Diamond Resort' }}
           </h1>
 
           <!-- Subtitle -->
-
           <p
             class="mx-auto max-w-2xl font-['Inter'] text-sm text-white/90 sm:text-base md:text-lg"
           >
-            More Than a Stay, It’s an Experience
+            {{ hero?.subtitle || 'More Than a Stay, It’s an Experience' }}
           </p>
         </div>
       </div>
     </div>
   </section>
 </template>
-
-<script setup>
-// Reserved for future CMS integration
-
-/*
-Later:
-
-const { data: hero } = await useFetch(
-  '/api/v1/website/home/'
-)
-*/
-</script>
 
 <style scoped>
 @keyframes imageFadeIn {

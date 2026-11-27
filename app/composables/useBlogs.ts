@@ -1,6 +1,34 @@
-export const useBlogs = async () => {
-  const api = useApi()
+// app/composables/useBlogs.ts
+import type { PaginatedResponse } from '~/composables/useApi'
 
-  return await api('/blogs/')
-  
+export interface BlogPostItem {
+  id: number
+  title: string
+  slug: string
+  excerpt: string
+  content?: string
+  featured_image: string | null
+  featured_video?: string | null
+  is_published: boolean
+  published_at: string | null
+}
+
+export const useBlogs = () => {
+  const { client } = useApi()
+
+  const getBlogs = async (): Promise<BlogPostItem[]> => {
+    const res = await client<BlogPostItem[] | PaginatedResponse<BlogPostItem>>('/blog/')
+    if (Array.isArray(res)) return res
+    return Array.isArray(res?.results) ? res.results : []
+  }
+
+  const getBlogBySlug = async (slug: string): Promise<BlogPostItem | null> => {
+    if (!slug) return null
+    return await client<BlogPostItem>(`/blog/${encodeURIComponent(slug)}/`)
+  }
+
+  return {
+    getBlogs,
+    getBlogBySlug,
+  }
 }

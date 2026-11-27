@@ -13,6 +13,7 @@ export interface Room {
   description: string
   price_per_night: number | string
   total_rooms: number
+  available_units?: number
   max_adults: number
   max_children: number
   size_sqm: number | null
