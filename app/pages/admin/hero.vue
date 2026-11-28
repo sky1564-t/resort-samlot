@@ -134,10 +134,6 @@ const handleDelete = async (hero: HeroSection) => {
     alert('Failed to delete hero banner.')
   }
 }
-definePageMeta({
-  layout: 'admin',
-  middleware: ['admin-auth'],
-})
 </script>
 
 <template>
