@@ -34,7 +34,6 @@ interface AdminGalleryRecord extends PreviewMediaItem {
 const R2_BASE = 'https://pub-0c542abde828459785e3d8da1a74270d.r2.dev'
 const HISTORY_STORAGE_KEY = 'samlot_diamond_gallery_history_v2'
 
-// Show 4 rows on desktop (4 cols -> 16 items) or 5 rows on larger screens, toggleable via "See More"
 const INITIAL_VISIBLE_ROWS = 4
 const showAllMedia = ref<boolean>(false)
 const viewportWidth = ref<number>(1280)
@@ -147,7 +146,6 @@ const isSubmitting = ref<boolean>(false)
 const statusBanner = ref<{ tone: 'success' | 'warning'; message: string } | null>(null)
 const previewTarget = ref<PreviewMediaItem | null>(null)
 
-// Multi-file & repeated add form state
 const titlePrefix = ref<string>('')
 const selectedKind = ref<'image' | 'video' | 'auto'>('auto')
 const categoryName = ref<string>('Resort')
@@ -216,7 +214,6 @@ const handleFilesPicked = (event: Event) => {
     }
   })
 
-  // Append newly picked files so user can add more images/videos in batches
   queuedFiles.value = [...queuedFiles.value, ...added]
 
   if (fileInputEl.value) {
@@ -249,28 +246,29 @@ const loadApiItems = async () => {
   isLoading.value = true
   try {
     const { getGallery } = useApi()
-    const rows = await getGallery()
-    if (Array.isArray(rows)) {
-      apiMedia.value = rows
-        .map((row: any, idx: number): AdminGalleryRecord | null => {
-          const rawSrc = row?.image || row?.file || row?.url || row?.src || row?.media_url || ''
-          const src = normalizeMediaUrl(rawSrc)
-          if (!src) return null
-          const type = detectMediaType(src, row?.type || row?.media_type)
-          return {
-            id: row?.id ?? `api-${idx}`,
-            title: row?.title || row?.caption || `Gallery Media ${idx + 1}`,
-            type,
-            category: row?.category || (type === 'video' ? 'Videos' : 'Resort'),
-            src,
-            addedAt: row?.created_at || row?.uploaded_at || new Date().toISOString(),
-            source: 'api',
-          }
-        })
-        .filter((x): x is AdminGalleryRecord => x !== null)
-    }
-  } catch {
-    // Keep seed/history items active when backend is offline
+    const res: any = await getGallery()
+    const rows = Array.isArray(res) ? res : Array.isArray(res?.results) ? res.results : []
+
+    apiMedia.value = rows
+      .map((row: any, idx: number): AdminGalleryRecord | null => {
+        const rawSrc =
+          row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
+        const src = normalizeMediaUrl(rawSrc)
+        if (!src) return null
+        const type = detectMediaType(src, row?.type || row?.media_type)
+        return {
+          id: row?.id ?? `api-${idx}`,
+          title: row?.title || row?.caption || `Gallery Media ${idx + 1}`,
+          type,
+          category: row?.category || (type === 'video' ? 'Videos' : 'Resort'),
+          src,
+          addedAt: row?.created_at || row?.uploaded_at || new Date().toISOString(),
+          source: 'api',
+        }
+      })
+      .filter((x: AdminGalleryRecord | null): x is AdminGalleryRecord => x !== null)
+  } catch (err) {
+    console.error('Failed to load admin gallery:', err)
   } finally {
     isLoading.value = false
   }
@@ -313,12 +311,16 @@ const handleAddQueuedMedia = async () => {
       formData.append('category', itemCategory)
       formData.append('type', mediaType)
       formData.append('media_type', mediaType)
-      formData.append('image', file)
-      formData.append('file', file)
+
+      if (mediaType === 'video') {
+        formData.append('video', file)
+      } else {
+        formData.append('image', file)
+      }
 
       const created: any = await uploadGalleryImage(formData)
       const returnedUrl = normalizeMediaUrl(
-        created?.image || created?.file || created?.url || created?.src || created?.media_url || ''
+        created?.media_url || created?.url || created?.video || created?.image || created?.file || created?.src || ''
       )
       const resolvedSrc = returnedUrl || entry.previewUrl
 
@@ -339,7 +341,8 @@ const handleAddQueuedMedia = async () => {
       }
       pushToHistory(record)
       successCount += 1
-    } catch {
+    } catch (err) {
+      console.error('Gallery upload failed:', err)
       const localRecord: AdminGalleryRecord = {
         id: `local-added-${Date.now()}-${i}`,
         title: itemTitle,
@@ -361,12 +364,12 @@ const handleAddQueuedMedia = async () => {
   if (successCount > 0 && fallbackCount === 0) {
     statusBanner.value = {
       tone: 'success',
-      message: `Added ${successCount} media item(s) and recorded all of them in Add History.`,
+      message: `Added ${successCount} media item(s) and saved to API.`,
     }
   } else {
     statusBanner.value = {
       tone: 'warning',
-      message: `Added ${successCount + fallbackCount} item(s) to Add History (${successCount} saved to API, ${fallbackCount} kept in local preview/history).`,
+      message: `Added ${successCount + fallbackCount} item(s) (${successCount} saved to API, ${fallbackCount} failed — check Console).`,
     }
   }
 

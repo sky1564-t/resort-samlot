@@ -9,8 +9,8 @@ export interface GalleryImage {
   media_type?: 'image' | 'video'
   image: string | null
   video?: string | null
-  url?: string
-  media_url?: string
+  url?: string | null
+  media_url?: string | null
   order: number
   is_active: boolean
   created_at?: string

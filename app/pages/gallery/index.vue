@@ -154,26 +154,30 @@ const handleKeydown = (e: KeyboardEvent) => {
 const loadApiGallery = async () => {
   try {
     const { getGallery } = useApi()
-    const items = await getGallery()
-    if (Array.isArray(items) && items.length > 0) {
-      uploadedMedia.value = items
-        .map((row: any, idx: number): GalleryMediaItem | null => {
-          const rawSrc = row?.image || row?.file || row?.url || row?.src || row?.media_url || ''
-          const src = normalizeMediaUrl(rawSrc)
-          if (!src) return null
-          const type: 'image' | 'video' = isVideoSource(src, row?.type || row?.media_type)
-            ? 'video'
-            : 'image'
-          return {
-            id: row?.id ?? `api-${idx}`,
-            type,
-            src,
-            title: row?.title || row?.caption || `Resort Moment ${idx + 1}`,
-          }
-        })
-        .filter((item): item is GalleryMediaItem => item !== null)
-    }
-  } catch {
+    const res: any = await getGallery()
+    const items = Array.isArray(res) ? res : Array.isArray(res?.results) ? res.results : []
+
+    uploadedMedia.value = items
+      .map((row: any, idx: number): GalleryMediaItem | null => {
+        const rawSrc =
+          row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
+        const src = normalizeMediaUrl(rawSrc)
+        if (!src) return null
+
+        const type: 'image' | 'video' = isVideoSource(src, row?.type || row?.media_type)
+          ? 'video'
+          : 'image'
+
+        return {
+          id: row?.id ?? `api-${idx}`,
+          type,
+          src,
+          title: row?.title || row?.caption || `Resort Moment ${idx + 1}`,
+        }
+      })
+      .filter((item: GalleryMediaItem | null): item is GalleryMediaItem => item !== null)
+  } catch (err) {
+    console.error('Failed to load gallery from API:', err)
   }
 }
 
