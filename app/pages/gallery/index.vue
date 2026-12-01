@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { useHead } from '#imports'
 
 useHead({
@@ -25,7 +25,16 @@ const normalizeMediaUrl = (rawUrl: unknown): string => {
     url = url.replace('http://https://', 'https://')
   }
   if (/^https?:\/\//i.test(url)) return url
-  return `${R2_URL}/${url.replace(/^\/+/, '')}`
+  const cleaned = url.replace(/^\/+/, '').replace(/^media\//i, '')
+  return `${R2_URL}/${cleaned}`
+}
+
+const withCacheBust = (url: string, version?: string): string => {
+  if (!url || !version) return url
+  const ts = Date.parse(version)
+  if (Number.isNaN(ts)) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}v=${ts}`
 }
 
 const isVideoSource = (url: string, explicitType?: unknown): boolean => {
@@ -33,9 +42,10 @@ const isVideoSource = (url: string, explicitType?: unknown): boolean => {
   return /\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(url)
 }
 
+const stripQuery = (url: string) => url.split('?')[0]
+
 const specificMedia: GalleryMediaItem[] = [
   { type: 'image', src: `${R2_URL}/image/f1.jpg`, title: 'Tropical Paradise' },
-  { type: 'video', src: `${R2_URL}/video/v2.mp4`, title: 'Resort Walkthrough' },
   { type: 'video', src: `${R2_URL}/video/v3.mp4`, title: 'Ocean Views' },
   { type: 'image', src: `${R2_URL}/image/f4.jpg`, title: 'Luxury Villa' },
   { type: 'image', src: `${R2_URL}/image/f8.jpg`, title: 'Evening Dining' },
@@ -69,8 +79,16 @@ const mediaFilter = ref<'all' | 'image' | 'video'>('all')
 
 const gallery = computed<GalleryMediaItem[]>(() => {
   const merged = [...uploadedMedia.value, ...baseGallery]
-  if (mediaFilter.value === 'all') return merged
-  return merged.filter((item) => item.type === mediaFilter.value)
+  const seen = new Set<string>()
+  const unique = merged.filter((item) => {
+    const key = `${item.type}:${stripQuery(item.src)}`
+    if (!item.src || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+
+  if (mediaFilter.value === 'all') return unique
+  return unique.filter((item) => item.type === mediaFilter.value)
 })
 
 const currentIndex = ref<number | null>(null)
@@ -159,14 +177,17 @@ const loadApiGallery = async () => {
 
     uploadedMedia.value = items
       .map((row: any, idx: number): GalleryMediaItem | null => {
+        if (row && row.is_active === false) return null
         const rawSrc =
           row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
-        const src = normalizeMediaUrl(rawSrc)
-        if (!src) return null
+        const normalized = normalizeMediaUrl(rawSrc)
+        if (!normalized) return null
 
-        const type: 'image' | 'video' = isVideoSource(src, row?.type || row?.media_type)
+        const version = row?.updated_at || row?.created_at || row?.uploaded_at
+        const type: 'image' | 'video' = isVideoSource(normalized, row?.type || row?.media_type)
           ? 'video'
           : 'image'
+        const src = type === 'image' ? withCacheBust(normalized, version) : normalized
 
         return {
           id: row?.id ?? `api-${idx}`,
@@ -183,6 +204,10 @@ const loadApiGallery = async () => {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
+  loadApiGallery()
+})
+
+onActivated(() => {
   loadApiGallery()
 })
 
@@ -287,6 +312,7 @@ onUnmounted(() => {
                 muted
                 loop
                 playsinline
+                preload="metadata"
               />
 
               <div class="absolute inset-0 bg-black/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
@@ -321,6 +347,7 @@ onUnmounted(() => {
             class="w-full h-full max-h-[85vh] object-contain"
             controls
             autoplay
+            loop
             playsinline
           />
 
@@ -367,8 +394,11 @@ onUnmounted(() => {
                 :key="media.item.src"
                 :src="media.item.src"
                 class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                autoplay
                 preload="metadata"
                 muted
+                loop
+                playsinline
               />
 
               <div class="absolute inset-0 bg-black/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />

@@ -64,10 +64,23 @@ const normalizeMediaUrl = (raw: unknown): string => {
   if (/^https?:\/\//i.test(url) || url.startsWith('blob:') || url.startsWith('data:')) {
     return url
   }
-  return `${R2_BASE}/${url.replace(/^\/+/, '')}`
+  const cleaned = url.replace(/^\/+/, '').replace(/^media\//i, '')
+  return `${R2_BASE}/${cleaned}`
 }
 
-const detectMediaType = (urlOrName: string, explicitType?: unknown, mimeType?: string): 'image' | 'video' => {
+const withCacheBust = (url: string, version?: string): string => {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:') || !version) return url
+  const ts = Date.parse(version)
+  if (Number.isNaN(ts)) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}v=${ts}`
+}
+
+const detectMediaType = (
+  urlOrName: string,
+  explicitType?: unknown,
+  mimeType?: string
+): 'image' | 'video' => {
   if (mimeType?.startsWith('video/')) return 'video'
   if (explicitType === 'video' || explicitType === 'mp4' || explicitType === 'mov') return 'video'
   return /\.(mp4|mov|m4v|webm|ogg)(\?.*)?$/i.test(urlOrName) ? 'video' : 'image'
@@ -159,10 +172,12 @@ const loadSavedHistory = () => {
     if (!raw) return
     const parsed = JSON.parse(raw)
     if (Array.isArray(parsed)) {
-      addHistory.value = parsed.map((entry: any) => ({
-        ...entry,
-        src: normalizeMediaUrl(entry?.src),
-      }))
+      addHistory.value = parsed
+        .map((entry: any) => ({
+          ...entry,
+          src: normalizeMediaUrl(entry?.src),
+        }))
+        .filter((entry: AdminGalleryRecord) => Boolean(entry.src))
     }
   } catch {
     // Ignore malformed localStorage data
@@ -242,6 +257,26 @@ const clearQueuedFiles = () => {
   }
 }
 
+const mapApiRow = (row: any, idx: number): AdminGalleryRecord | null => {
+  if (row && row.is_active === false) return null
+  const rawSrc =
+    row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
+  const normalized = normalizeMediaUrl(rawSrc)
+  if (!normalized) return null
+
+  const addedAt = row?.updated_at || row?.created_at || row?.uploaded_at || new Date().toISOString()
+  const type = detectMediaType(normalized, row?.type || row?.media_type)
+  return {
+    id: row?.id ?? `api-${idx}`,
+    title: row?.title || row?.caption || `Gallery Media ${idx + 1}`,
+    type,
+    category: row?.category || (type === 'video' ? 'Videos' : 'Resort'),
+    src: type === 'image' ? withCacheBust(normalized, addedAt) : normalized,
+    addedAt,
+    source: 'api',
+  }
+}
+
 const loadApiItems = async () => {
   isLoading.value = true
   try {
@@ -250,22 +285,7 @@ const loadApiItems = async () => {
     const rows = Array.isArray(res) ? res : Array.isArray(res?.results) ? res.results : []
 
     apiMedia.value = rows
-      .map((row: any, idx: number): AdminGalleryRecord | null => {
-        const rawSrc =
-          row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
-        const src = normalizeMediaUrl(rawSrc)
-        if (!src) return null
-        const type = detectMediaType(src, row?.type || row?.media_type)
-        return {
-          id: row?.id ?? `api-${idx}`,
-          title: row?.title || row?.caption || `Gallery Media ${idx + 1}`,
-          type,
-          category: row?.category || (type === 'video' ? 'Videos' : 'Resort'),
-          src,
-          addedAt: row?.created_at || row?.uploaded_at || new Date().toISOString(),
-          source: 'api',
-        }
-      })
+      .map((row: any, idx: number) => mapApiRow(row, idx))
       .filter((x: AdminGalleryRecord | null): x is AdminGalleryRecord => x !== null)
   } catch (err) {
     console.error('Failed to load admin gallery:', err)
@@ -311,6 +331,7 @@ const handleAddQueuedMedia = async () => {
       formData.append('category', itemCategory)
       formData.append('type', mediaType)
       formData.append('media_type', mediaType)
+      formData.append('is_active', 'true')
 
       if (mediaType === 'video') {
         formData.append('video', file)
@@ -319,25 +340,35 @@ const handleAddQueuedMedia = async () => {
       }
 
       const created: any = await uploadGalleryImage(formData)
+      const createdAt = created?.updated_at || created?.created_at || nowIso
       const returnedUrl = normalizeMediaUrl(
         created?.media_url || created?.url || created?.video || created?.image || created?.file || created?.src || ''
       )
-      const resolvedSrc = returnedUrl || entry.previewUrl
+      const resolvedType = detectMediaType(
+        returnedUrl || file.name,
+        created?.type || created?.media_type || mediaType,
+        file.type
+      )
+      const resolvedSrc = returnedUrl
+        ? resolvedType === 'image'
+          ? withCacheBust(returnedUrl, createdAt)
+          : returnedUrl
+        : entry.previewUrl
 
       const record: AdminGalleryRecord = {
         id: created?.id ?? `api-added-${Date.now()}-${i}`,
         title: created?.title || itemTitle,
-        type: detectMediaType(resolvedSrc || file.name, created?.type || created?.media_type || mediaType, file.type),
+        type: resolvedType,
         category: created?.category || itemCategory,
         src: resolvedSrc,
         fileName: file.name,
         fileSize: formatFileSize(file.size),
-        addedAt: created?.created_at || nowIso,
+        addedAt: createdAt,
         source: 'api',
       }
 
       if (record.src && !record.src.startsWith('blob:')) {
-        apiMedia.value = [record, ...apiMedia.value]
+        apiMedia.value = [record, ...apiMedia.value.filter((x) => x.id !== record.id)]
       }
       pushToHistory(record)
       successCount += 1
@@ -377,12 +408,14 @@ const handleAddQueuedMedia = async () => {
   await loadApiItems()
 }
 
+const stripQuery = (url: string) => url.split('?')[0]
+
 const allLibraryItems = computed<AdminGalleryRecord[]>(() => {
-  const activeHistoryWithPreview = addHistory.value.filter((item) => Boolean(item.src))
-  const combined = [...activeHistoryWithPreview, ...apiMedia.value, ...seedMedia]
+  const apiOnly = apiMedia.value.filter((item) => Boolean(item.src))
+  const combined = [...apiOnly, ...seedMedia]
   const seen = new Set<string>()
   return combined.filter((item) => {
-    const key = `${item.type}:${item.src}`
+    const key = `${item.type}:${stripQuery(item.src)}`
     if (!item.src || seen.has(key)) return false
     seen.add(key)
     return true
@@ -414,6 +447,10 @@ onMounted(() => {
   updateViewportWidth()
   window.addEventListener('resize', updateViewportWidth)
   loadSavedHistory()
+  loadApiItems()
+})
+
+onActivated(() => {
   loadApiItems()
 })
 
@@ -616,9 +653,11 @@ onUnmounted(() => {
                 v-if="q.type === 'video'"
                 :src="q.previewUrl"
                 class="w-full h-full object-cover"
+                autoplay
                 muted
+                loop
                 playsinline
-                preload="metadata"
+                preload="auto"
               />
               <img
                 v-else
@@ -816,12 +855,11 @@ onUnmounted(() => {
               :key="item.src"
               :src="item.src"
               class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              autoplay
               muted
               loop
               playsinline
-              preload="metadata"
-              @mouseenter="($event.target as HTMLVideoElement)?.play()?.catch(() => {})"
-              @mouseleave="($event.target as HTMLVideoElement)?.pause()"
+              preload="auto"
             />
           </div>
 
@@ -868,7 +906,44 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- Gallery Preview Modal -->
-    <GalleryPreview :item="previewTarget" @close="previewTarget = null" />
+    <!-- Preview Modal -->
+    <div
+      v-if="previewTarget"
+      class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+      @click.self="previewTarget = null"
+    >
+      <div class="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+          <div class="truncate pr-4">
+            <p class="text-sm font-semibold text-slate-900 truncate">{{ previewTarget.title }}</p>
+            <p class="text-xs text-slate-500">{{ previewTarget.category || 'Gallery' }}</p>
+          </div>
+          <button
+            type="button"
+            @click="previewTarget = null"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+        <div class="bg-slate-950 flex items-center justify-center max-h-[75vh]">
+          <video
+            v-if="previewTarget.type === 'video'"
+            :src="previewTarget.src"
+            class="max-h-[75vh] w-full object-contain"
+            controls
+            autoplay
+            loop
+            playsinline
+          />
+          <img
+            v-else
+            :src="previewTarget.src"
+            :alt="previewTarget.title"
+            class="max-h-[75vh] w-full object-contain"
+          />
+        </div>
+      </div>
+    </div>
   </div>
 </template>

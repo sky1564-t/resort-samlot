@@ -9,9 +9,12 @@ useHead({
 
 <template>
   <div>
+    
     <HomeHeroSection />
     <HomeIntroHomeEditorial />
+
     <HomeResortView />
     <HomeOurFood />
+    
   </div>
 </template>
