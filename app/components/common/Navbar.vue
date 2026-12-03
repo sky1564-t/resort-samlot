@@ -1,32 +1,41 @@
 <!-- app/components/AppHeader.vue -->
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute, navigateTo } from '#app'
+import { useRoute } from '#app'
 
 const route = useRoute()
 
 const isScrolled = ref(false)
 const menuOpen = ref(false)
 const moreOpen = ref(false)
+const staysMenuOpen = ref(false)
 
 const primaryLinks = [
-  { path: '/', label: 'Home' },
-  { path: '/rooms', label: 'Rooms' },
-  { path: '/experiences', label: 'Experiences' },
-  { path: '/gallery', label: 'Gallery' },
-  { path: '/blog', label: 'Blog' },
-  { path: '/about-us', label: 'About Us' },
-  { path: '/contact', label: 'Contact' },
+  { path: '/gallery', label: 'The Moments' },
+  { path: '/experiences', label: 'Samlot Guide' },
+  { path: '/contact', label: 'Location' },
 ]
 
-const secondaryLinks = [
-  { path: '/restaurant', label: 'Restaurant' },
+const staysDiningLinks = [
+  { path: '/rooms', label: 'Rooms & Villas' },
+  { path: '/restaurant', label: 'Restaurant & Dining' },
   { path: '/farm', label: 'The Resort Farm' },
   { path: '/offers', label: 'Special Offers' },
   { path: '/events', label: 'Events' },
+
 ]
 
-const allLinks = [...primaryLinks, ...secondaryLinks]
+
+
+const allLinks = [
+  { path: '/', label: 'Home' },
+  { path: '/gallery', label: 'The Moments' },
+  ...staysDiningLinks.filter((item) => item.path !== '/gallery'),
+  { path: '/experiences', label: 'Samlot Guide' },
+  { path: '/contact', label: 'Location' },
+  { path: '/blog', label: 'Blog' },
+  { path: '/about-us', label: 'About Us' },
+]
 
 const lightTopRoutes = new Set(['/farm'])
 
@@ -39,9 +48,11 @@ const isLinkActive = (path: string) => {
   return route.path === path || route.path.startsWith(`${path}/`)
 }
 
-const isSecondaryActive = computed(() =>
-  secondaryLinks.some((link) => isLinkActive(link.path))
+const isStaysDiningActive = computed(() =>
+  staysDiningLinks.some((link) => isLinkActive(link.path))
 )
+
+
 
 const handleScroll = () => {
   if (!import.meta.client) return
@@ -59,6 +70,7 @@ const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
     if (menuOpen.value) closeMenu()
     if (moreOpen.value) moreOpen.value = false
+    if (staysMenuOpen.value) staysMenuOpen.value = false
   }
 }
 
@@ -72,6 +84,7 @@ const toggleMenu = () => {
 const closeMenu = () => {
   menuOpen.value = false
   moreOpen.value = false
+  staysMenuOpen.value = false
   if (import.meta.client) {
     document.body.style.overflow = ''
   }
@@ -99,55 +112,49 @@ onBeforeUnmount(() => {
 <template>
   <header
     :class="[
-      'left-0 top-0 z-[1000] w-full transition-all duration-300 ease-in-out px-4 sm:px-6 md:px-8 xl:px-12 font-[Inter,sans-serif]',
+      'left-0 top-0 z-[1000] w-full transition-all duration-300 ease-in-out px-4 sm:px-6 md:px-8 xl:px-12 font-[\'Inter\',sans-serif]',
       hasSolidHeader
-        ? 'fixed h-[70px] md:h-[80px] bg-black/85 backdrop-blur-md shadow-lg'
-        : 'absolute h-[80px] md:h-[100px] bg-gradient-to-b from-black/55 to-transparent'
+        ? 'fixed h-[72px] md:h-[82px] bg-[#0B1B20]/90 backdrop-blur-md shadow-lg border-b border-white/10'
+        : 'absolute h-[84px] md:h-[104px] bg-gradient-to-b from-[#0B1B20]/65 via-black/25 to-transparent'
     ]"
   >
     <div
       class="mx-auto grid h-full max-w-[1400px] grid-cols-[1fr_auto] items-center lg:grid-cols-[1fr_auto_1fr]"
     >
-      <!-- Desktop Navigation (Hidden on Mobile/Tablet) -->
+      <!-- Desktop Left Navigation -->
       <nav aria-label="Primary Navigation" class="hidden lg:flex">
-        <ul class="flex items-center gap-3.5 xl:gap-6">
-          <li
-            v-for="link in primaryLinks"
-            :key="link.path"
-          >
+        <ul class="flex items-center gap-5 xl:gap-7">
+          <li>
             <NuxtLink
-              :to="link.path"
-              class="relative whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white transition-all duration-300 hover:text-[#D4AF37]"
-              :class="{
-                'text-[#D4AF37]': isLinkActive(link.path)
-              }"
+              to="/gallery"
+              class="relative whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white/95 transition-all duration-300 hover:text-[#D4AF37]"
+              :class="{ 'text-[#D4AF37]': isLinkActive('/gallery') }"
               @click="closeMenu"
             >
-              {{ link.label }}
-
+              The Moments
               <span
-                v-if="isLinkActive(link.path)"
+                v-if="isLinkActive('/gallery')"
                 class="absolute bottom-0 left-0 h-[2px] w-full bg-[#D4AF37]"
               />
             </NuxtLink>
           </li>
 
-          <!-- Explore Dropdown for Resort Pages -->
+          <!-- Stays & Dining Dropdown -->
           <li
             class="relative"
-            @mouseenter="moreOpen = true"
-            @mouseleave="moreOpen = false"
+            @mouseenter="staysMenuOpen = true"
+            @mouseleave="staysMenuOpen = false"
           >
             <button
               type="button"
-              :aria-expanded="moreOpen"
-              @click="moreOpen = !moreOpen"
-              class="relative inline-flex items-center gap-1 whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white transition-all duration-300 hover:text-[#D4AF37] cursor-pointer"
-              :class="{ 'text-[#D4AF37]': isSecondaryActive }"
+              :aria-expanded="staysMenuOpen"
+              @click="staysMenuOpen = !staysMenuOpen"
+              class="relative inline-flex items-center gap-1 whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white/95 transition-all duration-300 hover:text-[#D4AF37] cursor-pointer"
+              :class="{ 'text-[#D4AF37]': isStaysDiningActive }"
             >
-              <span>Explore</span>
+              <span>Stays &amp; Dining</span>
               <svg
-                :class="['h-3.5 w-3.5 transition-transform duration-200', moreOpen ? 'rotate-180' : '']"
+                :class="['h-3.5 w-3.5 transition-transform duration-200', staysMenuOpen ? 'rotate-180' : '']"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -156,25 +163,25 @@ onBeforeUnmount(() => {
                 <polyline points="6 9 12 15 18 9" />
               </svg>
               <span
-                v-if="isSecondaryActive"
+                v-if="isStaysDiningActive"
                 class="absolute bottom-0 left-0 h-[2px] w-full bg-[#D4AF37]"
               />
             </button>
 
             <transition name="fade">
               <div
-                v-if="moreOpen"
-                class="absolute left-0 top-full pt-3 z-[1010] w-48"
+                v-if="staysMenuOpen"
+                class="absolute left-0 top-full pt-3 z-[1010] w-52"
               >
-                <ul class="rounded-2xl border border-white/15 bg-black/95 py-2 shadow-2xl backdrop-blur-md">
-                  <li v-for="sub in secondaryLinks" :key="sub.path">
+                <ul class="rounded-2xl border border-white/15 bg-[#0B1B20]/95 py-2 shadow-2xl backdrop-blur-md">
+                  <li v-for="sub in staysDiningLinks" :key="sub.path">
                     <NuxtLink
                       :to="sub.path"
                       @click="closeMenu"
                       :class="[
-                        'block px-4 py-2.5 font-[Cinzel] text-xs tracking-wide transition-colors',
+                        'block px-4 py-2.5 font-[\'Cinzel\'] text-xs tracking-wide transition-colors',
                         isLinkActive(sub.path)
-                          ? 'bg-white/10 text-[#D4AF37]'
+                          ? 'bg-white/10 text-[#D4AF37] font-semibold'
                           : 'text-white/90 hover:bg-white/5 hover:text-[#D4AF37]'
                       ]"
                     >
@@ -185,20 +192,42 @@ onBeforeUnmount(() => {
               </div>
             </transition>
           </li>
+
+          <li
+            v-for="link in primaryLinks.slice(1)"
+            :key="link.path"
+          >
+            <NuxtLink
+              :to="link.path"
+              class="relative whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white/95 transition-all duration-300 hover:text-[#D4AF37]"
+              :class="{ 'text-[#D4AF37]': isLinkActive(link.path) }"
+              @click="closeMenu"
+            >
+              {{ link.label }}
+              <span
+                v-if="isLinkActive(link.path)"
+                class="absolute bottom-0 left-0 h-[2px] w-full bg-[#D4AF37]"
+              />
+            </NuxtLink>
+          </li>
+
+    
         </ul>
       </nav>
 
-      <!-- Center Logo (Scales based on scroll & screen size) -->
-      <div
-        class="flex cursor-pointer justify-start lg:justify-center"
-        @click="navigateTo('/')"
+      <!-- Center Logo & Resort Mark -> Home Page -->
+      <NuxtLink
+        to="/"
+        aria-label="Samlot Diamond Resort Home"
+        @click="closeMenu"
+        class="group flex cursor-pointer flex-col items-center justify-center lg:justify-center focus:outline-none"
       >
         <div
           :class="[
-            'transition-all duration-300',
+            'transition-all duration-300 flex flex-col items-center group-hover:scale-105',
             hasSolidHeader
-              ? 'h-[48px] w-[48px] md:h-[58px] md:w-[58px] lg:h-[68px] lg:w-[68px]'
-              : 'h-[58px] w-[58px] md:h-[76px] md:w-[76px] lg:h-[96px] lg:w-[96px]'
+              ? 'h-[40px] w-[40px] md:h-[46px] md:w-[46px]'
+              : 'h-[46px] w-[46px] md:h-[56px] md:w-[56px]'
           ]"
         >
           <img
@@ -207,57 +236,36 @@ onBeforeUnmount(() => {
             class="h-full w-full object-contain"
           >
         </div>
-      </div>
+        <span
+          :class="[
+            'mt-0.5 font-[\'Cinzel\'] text-[9px] md:text-[10px] font-semibold uppercase tracking-[2.5px] whitespace-nowrap transition-colors',
+            isLinkActive('/') ? 'text-[#D4AF37]' : 'text-white group-hover:text-[#D4AF37]'
+          ]"
+        >
+          Samlot Diamond
+        </span>
+      </NuxtLink>
 
-      <!-- Right Actions (Scales gaps and padding) -->
+      <!-- Right Actions -->
       <div class="flex items-center justify-end gap-3 sm:gap-5 xl:gap-6">
-        <!-- Reservation Contact (Visible only on very large screens) -->
+        <!-- Reservation Contact -->
         <div class="hidden 2xl:block text-right">
-          <p class="text-[10px] xl:text-xs uppercase tracking-widest text-white/60">
+          <p class="font-['Inter'] text-[10px] uppercase tracking-widest text-white/65">
             Reservations
           </p>
-
           <a
             href="tel:+855965533359"
-            class="text-sm text-white transition hover:text-[#D4AF37]"
+            class="font-['Inter'] text-xs xl:text-sm text-white transition hover:text-[#D4AF37]"
           >
             +855 96 553 3359
           </a>
         </div>
 
-        <!-- Social Icons (Visible on Desktop) -->
-        <div class="hidden gap-3 xl:gap-4 xl:flex">
-          <a
-            href="#"
-            aria-label="Facebook"
-            class="text-sm xl:text-base text-white/80 hover:text-[#D4AF37]"
-          >
-            <i class="fab fa-facebook-f" />
-          </a>
-
-          <a
-            href="#"
-            aria-label="Instagram"
-            class="text-sm xl:text-base text-white/80 hover:text-[#D4AF37]"
-          >
-            <i class="fab fa-instagram" />
-          </a>
-
-          <a
-            href="#"
-            aria-label="TikTok"
-            class="text-sm xl:text-base text-white/80 hover:text-[#D4AF37]"
-          >
-            <i class="fab fa-tiktok" />
-          </a>
-        </div>
-
-        <!-- CTA Book Now Button (Visible on Desktop) -->
+        <!-- CTA Book & Pay Button -->
         <NuxtLink
           to="/booking"
-          class="hidden lg:inline-flex items-center whitespace-nowrap rounded-full bg-[#D4AF37] px-5 py-2.5 xl:px-6 xl:py-3 text-xs xl:text-sm font-semibold text-black transition-all duration-300 hover:scale-105 hover:bg-[#c89c2b]"
-        >
-          Book Now
+          class="hidden lg:inline-flex items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#B89248] via-[#F0D98A] to-[#C5A45A] px-5 py-2.5 xl:px-6 xl:py-3 font-['Inter'] text-xs xl:text-sm font-semibold text-[#49351C] shadow-md transition-all duration-300 hover:scale-105 hover:brightness-105">
+          Book &amp; Pay
         </NuxtLink>
 
         <!-- Mobile/Tablet Toggle -->
@@ -280,26 +288,33 @@ onBeforeUnmount(() => {
     <transition name="fade">
       <div
         v-if="menuOpen"
-        class="fixed inset-0 z-[1001] overflow-y-auto bg-black/95 backdrop-blur-md px-6 py-16 flex items-center justify-center"
+        class="fixed inset-0 z-[1001] overflow-y-auto bg-[#0B1B20]/95 backdrop-blur-md px-6 py-16 flex items-center justify-center"
       >
         <nav
           aria-label="Mobile Navigation"
           class="flex flex-col items-center w-full max-w-sm my-auto"
         >
-          <!-- Responsive Menu Logo -->
-          <img
-            src="/logo/logo-b.png"
-            alt="Samlot Diamond Resort"
-            class="mb-6 sm:mb-8 w-16 sm:w-20"
+          <NuxtLink
+            to="/"
+            @click="closeMenu"
+            class="flex flex-col items-center mb-6 group"
           >
+            <img
+              src="/logo/logo-b.png"
+              alt="Samlot Diamond Resort"
+              class="mb-2 w-14 sm:w-16 transition-transform group-hover:scale-105"
+            >
+            <p class="font-['Cinzel'] text-xs uppercase tracking-[3px] text-[#D4AF37]">
+              Samlot Diamond Resort
+            </p>
+          </NuxtLink>
 
-          <!-- Responsive Menu Links -->
           <NuxtLink
             v-for="link in allLinks"
             :key="link.path"
             :to="link.path"
             :class="[
-              'mb-3 sm:mb-4 font-[Cinzel] text-lg sm:text-xl tracking-widest transition hover:text-[#D4AF37]',
+              'mb-3 font-[\'Cinzel\'] text-base sm:text-lg tracking-widest transition hover:text-[#D4AF37]',
               isLinkActive(link.path) ? 'text-[#D4AF37]' : 'text-white'
             ]"
             @click="closeMenu"
@@ -307,19 +322,17 @@ onBeforeUnmount(() => {
             {{ link.label }}
           </NuxtLink>
 
-          <!-- Responsive Menu Button -->
           <NuxtLink
             to="/booking"
-            class="mt-5 sm:mt-6 rounded-full bg-[#D4AF37] px-8 py-3 text-sm sm:text-base font-semibold text-black transition-transform hover:scale-105"
+            class="mt-5 rounded-full bg-[#C8A45D] px-8 py-3 font-['Inter'] text-sm font-semibold text-white transition-transform hover:scale-105"
             @click="closeMenu"
           >
-            Book Now
+            Book &amp; Pay
           </NuxtLink>
 
-          <!-- Mobile Phone Link -->
           <a
             href="tel:+855965533359"
-            class="mt-4 text-xs tracking-widest text-white/70 hover:text-[#D4AF37]"
+            class="mt-4 font-['Inter'] text-xs tracking-widest text-white/75 hover:text-[#D4AF37]"
           >
             +855 96 553 3359
           </a>

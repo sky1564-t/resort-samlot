@@ -11,7 +11,7 @@ useHead({
   <div>
     
     <HomeHeroSection />
-    <HomeIntroHomeEditorial />
+    
 
     <HomeResortView />
     <HomeOurFood />

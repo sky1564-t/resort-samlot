@@ -2,9 +2,11 @@
 import type { Room } from '~/types/room'
 import type { Booking, BookingPayload } from '~/types/booking'
 
+export type PaymentMethod = 'bakong_khqr' | 'bank_transfer' | 'pay_at_resort'
+
 export const useBooking = () => {
   const route = useRoute()
-  const { getRooms, checkAvailability, createBooking } = useApi()
+  const { getRooms, checkAvailability, createBooking, getBookingPayment, updateBookingPayment } = useApi()
 
   const { data: rooms } = useAsyncData<Room[]>(
     'booking-rooms',
@@ -24,6 +26,8 @@ export const useBooking = () => {
     phone: '',
     nationality: '',
     notes: '',
+    paymentMethod: 'bakong_khqr' as PaymentMethod,
+    paymentReference: '',
   })
 
   if (route.query.guests === '1 Adult') {
@@ -35,10 +39,22 @@ export const useBooking = () => {
   }
 
   const errors = reactive<Record<string, string>>({})
-  const status = ref<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const status = ref<'idle' | 'sending' | 'awaiting_payment' | 'sent' | 'error'>('idle')
   const serverError = ref('')
   const available = ref<boolean | null>(null)
   const bookingCode = ref('')
+  const activeBooking = ref<any>(null)
+  const isCheckingPayment = ref(false)
+  const paymentMessage = ref('')
+
+  let pollTimer: ReturnType<typeof setInterval> | null = null
+
+  const stopPaymentPolling = () => {
+    if (pollTimer) {
+      clearInterval(pollTimer)
+      pollTimer = null
+    }
+  }
 
   const selectedRoom = computed(() =>
     rooms.value.find((r) => r.name === form.room || r.slug === form.room) || null
@@ -120,20 +136,97 @@ export const useBooking = () => {
     return Object.keys(errors).length === 0
   }
 
+  const verifyPaymentNow = async () => {
+    if (!bookingCode.value || isCheckingPayment.value) return
+    isCheckingPayment.value = true
+    try {
+      const updated: any = await getBookingPayment(bookingCode.value)
+      activeBooking.value = updated
+      if (updated?.payment_status === 'paid') {
+        stopPaymentPolling()
+        status.value = 'sent'
+      } else {
+        paymentMessage.value = 'Payment not settled yet. Scan the KHQR code and check again.'
+      }
+    } catch {
+      paymentMessage.value = 'Unable to verify payment right now.'
+    } finally {
+      isCheckingPayment.value = false
+    }
+  }
+
+  const startPaymentPolling = () => {
+    stopPaymentPolling()
+    pollTimer = setInterval(() => {
+      verifyPaymentNow()
+    }, 5000)
+  }
+
+  const submitTransferReference = async () => {
+    if (!bookingCode.value) return
+    if (!form.paymentReference.trim()) {
+      paymentMessage.value = 'Please enter your bank transaction reference number.'
+      return
+    }
+    isCheckingPayment.value = true
+    try {
+      const updated: any = await updateBookingPayment(bookingCode.value, {
+        payment_method: 'bank_transfer',
+        payment_reference: form.paymentReference.trim(),
+      })
+      activeBooking.value = updated
+      status.value = 'sent'
+    } catch {
+      paymentMessage.value = 'Failed to submit payment reference.'
+    } finally {
+      isCheckingPayment.value = false
+    }
+  }
+
+  const switchPaymentMethod = async (method: PaymentMethod) => {
+    form.paymentMethod = method
+    paymentMessage.value = ''
+    if (!bookingCode.value) return
+
+    isCheckingPayment.value = true
+    try {
+      const updated: any = await updateBookingPayment(bookingCode.value, {
+        payment_method: method,
+      })
+      activeBooking.value = updated
+      if (method === 'bakong_khqr') {
+        startPaymentPolling()
+      } else {
+        stopPaymentPolling()
+      }
+      if (method === 'pay_at_resort') {
+        status.value = 'sent'
+      }
+    } finally {
+      isCheckingPayment.value = false
+    }
+  }
+
   const submit = async () => {
     serverError.value = ''
+    paymentMessage.value = ''
     if (status.value === 'sending') return
     if (!validate() || !selectedRoom.value) return
 
     status.value = 'sending'
     try {
-      const payload: BookingPayload & { accommodation_type: number; total_amount?: number } = {
+      const payload: BookingPayload & {
+        accommodation_type: number
+        total_amount?: number
+        payment_method?: PaymentMethod
+      } = {
         accommodation_type: selectedRoom.value.id,
         check_in: form.checkIn,
         check_out: form.checkOut,
         adults: form.adults,
         children: form.children,
         total_amount: total.value,
+        payment_method: form.paymentMethod,
         first_name: form.firstName.trim(),
         last_name: form.lastName.trim(),
         email: form.email.trim(),
@@ -142,9 +235,18 @@ export const useBooking = () => {
         notes: form.notes.trim(),
       }
 
-      const res = (await createBooking(payload as BookingPayload)) as Booking
+      const res: any = await createBooking(payload as BookingPayload)
       bookingCode.value = res.booking_code
-      status.value = 'sent'
+      activeBooking.value = res
+
+      if (form.paymentMethod === 'pay_at_resort') {
+        status.value = 'sent'
+      } else {
+        status.value = 'awaiting_payment'
+        if (form.paymentMethod === 'bakong_khqr') {
+          startPaymentPolling()
+        }
+      }
     } catch (err: any) {
       serverError.value =
         err?.data?.detail ||
@@ -157,12 +259,20 @@ export const useBooking = () => {
   }
 
   const reset = () => {
+    stopPaymentPolling()
     status.value = 'idle'
     serverError.value = ''
+    paymentMessage.value = ''
     bookingCode.value = ''
+    activeBooking.value = null
+    form.paymentReference = ''
     available.value = null
     Object.keys(errors).forEach((key) => delete errors[key])
   }
+
+  onUnmounted(() => {
+    stopPaymentPolling()
+  })
 
   return {
     form,
@@ -175,6 +285,12 @@ export const useBooking = () => {
     rate,
     total,
     bookingCode,
+    activeBooking,
+    isCheckingPayment,
+    paymentMessage,
+    verifyPaymentNow,
+    submitTransferReference,
+    switchPaymentMethod,
     reset,
     submit,
   }

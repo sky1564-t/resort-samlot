@@ -7,6 +7,7 @@ useHead({
 })
 
 const router = useRouter()
+const route = useRoute()
 const { getRooms, getHeroByPage } = useApi()
 
 const { data: rooms, pending } = await useAsyncData<Room[]>(
@@ -34,10 +35,27 @@ const today = toLocalIso(new Date())
 const tomorrow = toLocalIso(new Date(Date.now() + 86400000))
 
 const searchForm = reactive({
-  checkIn: today,
-  checkOut: tomorrow,
-  guests: '2 Adults'
+  checkIn: (route.query.checkIn as string) || today,
+  checkOut: (route.query.checkOut as string) || tomorrow,
+  guests: (route.query.guests as string) || '2 Adults'
 })
+
+const addOns = [
+  { id: 'bbq', label: 'Mountain Sunset BBQ', price: 18 },
+  { id: 'breakfast', label: 'Morning Cloud Breakfast', price: 8 },
+  { id: 'fruit', label: 'Golden Milk Fruit Basket', price: 12 },
+  { id: 'romantic', label: 'Romantic Event Setup', price: 25 }
+]
+
+const selectedAddOns = ref<string[]>([])
+
+const toggleAddOn = (id: string) => {
+  if (selectedAddOns.value.includes(id)) {
+    selectedAddOns.value = selectedAddOns.value.filter((item) => item !== id)
+  } else {
+    selectedAddOns.value.push(id)
+  }
+}
 
 watch(
   () => searchForm.checkIn,
@@ -58,10 +76,22 @@ const handleCheckAvailability = () => {
     query: {
       checkIn: searchForm.checkIn,
       checkOut: searchForm.checkOut,
-      guests: searchForm.guests
+      guests: searchForm.guests,
+      ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {})
     }
   })
 }
+
+const getRoomBookingLink = (room: Room) => ({
+  path: '/booking',
+  query: {
+    room: room.name,
+    checkIn: searchForm.checkIn,
+    checkOut: searchForm.checkOut,
+    guests: searchForm.guests,
+    ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {})
+  }
+})
 
 const formatRoomMeta = (room: Room) => {
   const parts: string[] = []
@@ -74,209 +104,174 @@ const formatRoomMeta = (room: Room) => {
 </script>
 
 <template>
-  <div class="bg-[#fcfcfc] text-neutral-900 font-sans min-h-screen">
-
-    <!-- SECTION 1: HERO HEADER -->
-    <header class="relative z-20 w-full h-[70vh] md:h-[85vh] bg-slate-900 flex flex-col justify-end">
-      <div class="absolute inset-0 overflow-hidden">
-        <img
-          :src="hero?.background_image || '/picture/38.jpg'"
-          :alt="hero?.title || 'Breathtaking sunset views of Samlot Diamond Resort'"
-          class="absolute inset-0 w-full h-full object-cover opacity-80 zoom-fade-effect"
+  <div class="min-h-screen bg-gradient-to-b from-white via-[#EFF3EE] to-[#DCE4DC] pt-28 md:pt-32 pb-16 md:pb-24 font-['Inter',sans-serif] text-neutral-900">
+    <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <!-- Loading Skeleton -->
+      <div v-if="pending" class="grid gap-6 md:grid-cols-3">
+        <div
+          v-for="n in 3"
+          :key="n"
+          class="h-[340px] animate-pulse rounded-3xl bg-white/70 shadow-sm"
         />
-        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/50 pointer-events-none" />
       </div>
 
-      <div class="relative z-10 max-w-7xl mx-auto px-6 w-full pb-12 md:pb-20 text-white animate-fade-in-up">
-        <span class="text-xs md:text-sm font-semibold tracking-[0.2em] text-[#d4af37] uppercase mb-3 block">
-          {{ hero?.eyebrow || 'Luxury Stays • Unforgettable Experiences' }}
-        </span>
-        <h1 class="text-4xl md:text-6xl lg:text-7xl font-serif font-light leading-tight mb-4">
-          {{ hero?.title || 'More Than a Stay' }} <br>
-          <span class="italic font-normal text-amber-50">
-            {{ hero?.subtitle || 'It’s an Experience' }}
-          </span>
-        </h1>
-        <p class="max-w-xl text-neutral-300 text-sm md:text-base leading-relaxed mb-8">
-          {{ hero?.description || 'Discover the perfect blend of comfort, elegance, and world-class hospitality at Samlot Diamond Resort. Your next mountain getaway begins here.' }}
-        </p>
-
-        <!-- Dynamic Booking widget -->
-        <form
-          @submit.prevent="handleCheckAvailability"
-          class="relative z-30 bg-white/95 text-neutral-900 rounded-2xl md:rounded-full p-4 md:p-2 shadow-2xl flex flex-col md:flex-row gap-4 md:gap-2 items-stretch md:items-center max-w-4xl"
+      <!-- 3-Column Accommodations Grid -->
+      <div v-else-if="rooms.length" class="grid gap-6 md:grid-cols-3">
+        <div
+          v-for="room in rooms"
+          :key="room.id"
+          class="group flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_12px_32px_-12px_rgba(23,54,45,0.16)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-12px_rgba(23,54,45,0.22)]"
         >
-          <div class="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-4 px-4 py-2 border-b md:border-b-0 md:border-r border-neutral-200">
-            <div>
-              <ResortDatePicker
-                v-model="searchForm.checkIn"
-                label="Check In"
-                placeholder="Add date"
-                :min-date="today"
-                variant="pill"
-              />
-            </div>
-            <div>
-              <ResortDatePicker
-                v-model="searchForm.checkOut"
-                label="Check Out"
-                placeholder="Add date"
-                :min-date="searchForm.checkIn || tomorrow"
-                variant="pill"
-                align="right"
-              />
-            </div>
-            <div class="col-span-2 sm:col-span-1">
-              <label class="block text-[10px] uppercase tracking-wider text-neutral-500 font-bold mb-1">Guests</label>
-              <select v-model="searchForm.guests" class="w-full text-xs font-semibold bg-transparent focus:outline-none">
-                <option>2 Adults</option>
-                <option>1 Adult</option>
-                <option>Family (2A + 2C)</option>
-              </select>
-            </div>
-          </div>
-          <button
-            type="submit"
-            class="bg-[#4e733c] hover:bg-[#3b5a2d] text-white px-8 py-4 rounded-xl md:rounded-full font-medium transition duration-300 text-sm md:text-base whitespace-nowrap self-stretch md:self-auto cursor-pointer"
-          >
-            {{ hero?.cta_text || 'Check Availability →' }}
-          </button>
-        </form>
-      </div>
-    </header>
-
-    <!-- Value Badges -->
-    <div class="bg-[#1e2e1a] text-[#ebd8b7] border-b border-[#2d4228] py-8">
-      <div class="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-        <div class="flex flex-col items-center gap-2">
-          <span class="text-xl" />
-          <p class="text-xs uppercase tracking-wider font-semibold">Best Price Guarantee</p>
-        </div>
-        <div class="flex flex-col items-center gap-2">
-          <span class="text-xl" />
-          <p class="text-xs uppercase tracking-wider font-semibold">Free WiFi Everywhere</p>
-        </div>
-        <div class="flex flex-col items-center gap-2">
-          <span class="text-xl" />
-          <p class="text-xs uppercase tracking-wider font-semibold">24/7 Room Service</p>
-        </div>
-        <div class="flex flex-col items-center gap-2">
-          <span class="text-xl" />
-          <p class="text-xs uppercase tracking-wider font-semibold">Luxury Facilities</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- SECTION 2: ACCOMMODATIONS GRID -->
-    <section class="max-w-7xl mx-auto px-6 py-20">
-      <div class="grid lg:grid-cols-4 gap-12 items-start mb-16">
-        <div class="lg:col-span-1">
-          <span class="text-xs font-bold uppercase tracking-widest text-[#4e733c]">Our Rooms & Suites</span>
-          <h2 class="text-3xl md:text-4xl font-serif leading-tight mt-2 mb-4">Elegance in Every Detail</h2>
-          <p class="text-neutral-600 text-sm leading-relaxed mb-6">
-            Each room is designed for comfort, featuring modern amenities, breathtaking mountain views, and a serene, untouched atmosphere.
-          </p>
           <NuxtLink
-            to="/booking"
-            class="inline-flex items-center gap-2 border border-neutral-300 hover:border-[#4e733c] hover:text-[#4e733c] px-6 py-3 rounded-full text-xs uppercase tracking-wider font-semibold transition duration-300"
+            :to="room.slug ? `/rooms/${room.slug}` : getRoomBookingLink(room)"
+            class="relative block aspect-[4/3] w-full overflow-hidden bg-neutral-100"
           >
-            View All Rooms →
+            <img
+              :src="room.cover_image || '/picture/cam2.jpg'"
+              :alt="room.name"
+              class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+            />
           </NuxtLink>
-        </div>
 
-        <!-- Loading Skeleton -->
-        <div v-if="pending" class="lg:col-span-3 grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div v-for="n in 3" :key="n" class="h-80 animate-pulse rounded-3xl bg-neutral-200" />
-        </div>
+          <div class="flex flex-1 flex-col justify-between p-6">
+            <div>
+              <NuxtLink
+                :to="room.slug ? `/rooms/${room.slug}` : getRoomBookingLink(room)"
+                class="block font-['Cinzel'] text-2xl font-medium leading-snug text-neutral-900 transition hover:text-[#17362D]"
+              >
+                {{ room.name }} — ${{ Number(room.price_per_night) }}/night
+              </NuxtLink>
 
-        <!-- Live Rooms Grid -->
-        <div v-else-if="rooms.length" class="lg:col-span-3 grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div
-            v-for="room in rooms"
-            :key="room.id"
-            class="bg-white rounded-3xl overflow-hidden border border-neutral-100 shadow-lg hover:shadow-xl hover:-translate-y-1 transition duration-300 flex flex-col h-full group"
-          >
-            <div class="relative h-48 overflow-hidden bg-neutral-100">
-              <img
-                :src="room.cover_image || '/picture/cam2.jpg'"
-                :alt="room.name"
-                class="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-              />
+              <p
+                v-if="formatRoomMeta(room)"
+                class="mt-2 text-xs text-neutral-500"
+              >
+                {{ formatRoomMeta(room) }}
+              </p>
             </div>
-            <div class="p-6 flex-1 flex flex-col justify-between">
-              <div>
-                <h3 class="text-lg font-bold mb-1">{{ room.name }}</h3>
-                <p class="text-xs text-neutral-500 mb-4">{{ formatRoomMeta(room) }}</p>
-              </div>
-              <div class="flex items-center justify-between border-t border-neutral-100 pt-4 mt-4">
-                <div>
-                  <span class="text-xs text-neutral-500">From</span>
-                  <span class="text-lg font-bold text-[#4e733c] ml-1">
-                    ${{ Number(room.price_per_night) }}
-                  </span>
-                  <span class="text-xs text-neutral-500"> /night</span>
-                </div>
-                <NuxtLink
-                  :to="{ path: '/booking', query: { room: room.name } }"
-                  class="bg-[#ebd8b7] text-[#4e733c] hover:bg-[#4e733c] hover:text-white h-8 w-8 rounded-full flex items-center justify-center font-bold text-sm transition duration-300"
-                >
-                  +
-                </NuxtLink>
-              </div>
+
+            <div class="mt-5 flex items-center justify-between border-t border-neutral-100 pt-4">
+              <NuxtLink
+                v-if="room.slug"
+                :to="`/rooms/${room.slug}`"
+                class="text-xs font-medium text-neutral-600 transition hover:text-[#17362D]"
+              >
+                View Details →
+              </NuxtLink>
+              <span v-else class="text-xs text-neutral-400">Available</span>
+
+              <NuxtLink
+                :to="getRoomBookingLink(room)"
+                class="rounded-full bg-[#17362D] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#1f473b]"
+              >
+                Book Now
+              </NuxtLink>
             </div>
           </div>
         </div>
-
-        <p v-else class="lg:col-span-3 text-center text-neutral-500 py-12">
-          No rooms available at the moment.
-        </p>
       </div>
-    </section>
 
-    <!-- SECTION 3: WORLD-CLASS AMENITIES -->
-    <section class="bg-[#1a2b16] text-[#ebd8b7] py-24">
-      <div class="max-w-7xl mx-auto px-6 grid md:grid-cols-2 gap-16 items-center">
-        <div class="relative rounded-3xl overflow-hidden aspect-video max-h-96 md:max-h-none shadow-2xl">
-          <img src="/picture/1.jpg" alt="Infinity pool over looking mountain range" class="w-full h-full object-cover" />
-        </div>
+      <p v-else class="py-16 text-center text-neutral-500">
+        No rooms available at the moment.
+      </p>
 
-        <div>
-          <span class="text-xs font-bold uppercase tracking-widest text-[#d4af37]">Hotel Amenities</span>
-          <h2 class="text-3xl md:text-5xl font-serif leading-tight mt-2 mb-6">World-Class Amenities<br>for a Perfect Stay</h2>
-          <p class="text-neutral-300 text-sm md:text-base leading-relaxed mb-8">
-            From fine dining to relaxing spa treatments, enjoy a range of premium amenities designed to make your stay truly unforgettable.
-          </p>
-          <NuxtLink
-            to="/experiences"
-            class="inline-flex bg-[#4e733c] hover:bg-[#3b5a2d] text-white px-8 py-4 rounded-full font-medium transition duration-300 text-sm items-center gap-2"
+      <!-- Farm-to-Table & Golden Milk Fruit Add-ons -->
+      <div class="mt-12 md:mt-14">
+        <h2 class="mb-5 font-['Cinzel'] text-2xl sm:text-3xl font-medium text-neutral-900">
+          Farm-to-Table &amp; Golden Milk Fruit Add-ons
+        </h2>
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label
+            v-for="addon in addOns"
+            :key="addon.id"
+            :class="[
+              'flex cursor-pointer items-start gap-3.5 rounded-2xl bg-white p-5 shadow-[0_8px_24px_-10px_rgba(23,54,45,0.14)] transition border',
+              selectedAddOns.includes(addon.id)
+                ? 'border-[#17362D] ring-1 ring-[#17362D]/20'
+                : 'border-transparent hover:border-neutral-200'
+            ]"
           >
-            Explore Amenities →
-          </NuxtLink>
+            <input
+              type="checkbox"
+              :checked="selectedAddOns.includes(addon.id)"
+              class="mt-1 h-4 w-4 rounded border-neutral-300 accent-[#17362D] cursor-pointer"
+              @change="toggleAddOn(addon.id)"
+            />
+            <div>
+              <p class="text-sm font-medium leading-snug text-neutral-900">
+                {{ addon.label }}
+              </p>
+              <p class="mt-1 text-sm font-semibold text-[#17362D]">
+                +${{ addon.price }}
+              </p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Connected Availability Search Bar -->
+      <!-- <form
+        @submit.prevent="handleCheckAvailability"
+        class="relative z-20 mt-10 flex flex-col items-stretch gap-3 rounded-2xl bg-white p-4 shadow-[0_12px_32px_-12px_rgba(23,54,45,0.14)] md:flex-row md:items-center md:gap-2 md:rounded-full md:p-2"
+      >
+        <div class="grid flex-1 grid-cols-2 gap-4 border-b border-neutral-200 px-4 py-2 sm:grid-cols-3 md:border-b-0 md:border-r">
+          <div>
+            <ResortDatePicker
+              v-model="searchForm.checkIn"
+              label="Check In"
+              placeholder="Add date"
+              :min-date="today"
+              variant="pill"
+            />
+          </div>
+          <div>
+            <ResortDatePicker
+              v-model="searchForm.checkOut"
+              label="Check Out"
+              placeholder="Add date"
+              :min-date="searchForm.checkIn || tomorrow"
+              variant="pill"
+              align="right"
+            />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+              Guests
+            </label>
+            <select
+              v-model="searchForm.guests"
+              class="w-full bg-transparent text-xs font-semibold text-neutral-900 focus:outline-none cursor-pointer"
+            >
+              <option>2 Adults</option>
+              <option>1 Adult</option>
+              <option>Family (2A + 2C)</option>
+            </select>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="cursor-pointer self-stretch whitespace-nowrap rounded-xl bg-[#17362D] px-7 py-3.5 text-sm font-medium text-white transition duration-300 hover:bg-[#1f473b] md:self-auto md:rounded-full"
+        >
+          {{ hero?.cta_text || 'Check Availability & Meals' }}
+        </button>
+      </form> -->
+
+      <!-- 100% All-Weather Comfort Guarantee Banner -->
+      <div class="mt-8 rounded-2xl bg-[#10373F] px-6 py-4 text-center text-white shadow-lg">
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <span class="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8A45D]/20 text-[#D4AF37]">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4" />
+            </svg>
+          </span>
+          <p class="font-['Cinzel'] text-sm sm:text-base md:text-lg tracking-wide text-white/95">
+            100% All-Weather Comfort Guarantee — The Mountain Sanctuary Lodge
+          </p>
         </div>
       </div>
     </section>
-
   </div>
 </template>
-
-<style scoped>
-.zoom-fade-effect {
-  animation: bgZoomFade 2s ease-out forwards;
-}
-
-.animate-fade-in-up {
-  opacity: 0;
-  animation: slideUp 1.2s cubic-bezier(0.2, 1, 0.3, 1) forwards;
-  animation-delay: 0.1s;
-}
-
-@keyframes bgZoomFade {
-  0% { transform: scale(1.05); opacity: 0.5; }
-  100% { transform: scale(1); opacity: 0.8; }
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(40px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-</style>

@@ -27,8 +27,31 @@ export const useBlogs = () => {
     return await client<BlogPostItem>(`/blog/${encodeURIComponent(slug)}/`)
   }
 
+  const createBlog = async (formData: FormData): Promise<BlogPostItem> => {
+    return await client<BlogPostItem>('/blog/', {
+      method: 'POST',
+      body: formData,
+    })
+  }
+
+  const updateBlog = async (slugOrId: string | number, formData: FormData): Promise<BlogPostItem> => {
+    return await client<BlogPostItem>(`/blog/${encodeURIComponent(String(slugOrId))}/`, {
+      method: 'PATCH',
+      body: formData,
+    })
+  }
+
+  const deleteBlog = async (slugOrId: string | number): Promise<void> => {
+    await client<void>(`/blog/${encodeURIComponent(String(slugOrId))}/`, {
+      method: 'DELETE',
+    })
+  }
+
   return {
     getBlogs,
     getBlogBySlug,
+    createBlog,
+    updateBlog,
+    deleteBlog,
   }
 }

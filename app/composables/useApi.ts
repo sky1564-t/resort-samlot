@@ -254,7 +254,19 @@ export const useApi = () => {
         method: 'POST',
       })
     },
+    getBookingPayment(bookingCode: string): Promise<Booking> {
+          return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`)
+        },
 
+        updateBookingPayment(
+          bookingCode: string,
+          payload: { payment_method?: string; payment_reference?: string }
+        ): Promise<Booking> {
+          return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`, {
+            method: 'POST',
+            body: payload,
+          })
+        },
     /* Contact Inquiries */
     async getContacts(status?: string) {
       const query: Record<string, string> = {}

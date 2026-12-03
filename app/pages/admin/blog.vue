@@ -9,15 +9,21 @@ definePageMeta({
 })
 
 const { client } = useApi()
+const { createBlog, updateBlog, deleteBlog } = useBlogs()
 
 const { data: posts, pending, refresh } = await useAsyncData<BlogPost[]>(
   'admin-blog-posts',
   async () => {
     try {
-      const res: any = await client('/blog/')
+      const res: any = await client('/cms/blog/', { query: { all: 'true' } })
       return Array.isArray(res) ? res : (res?.results || [])
     } catch {
-      return []
+      try {
+        const res: any = await client('/blog/')
+        return Array.isArray(res) ? res : (res?.results || [])
+      } catch {
+        return []
+      }
     }
   },
   { default: () => [] }
@@ -25,6 +31,7 @@ const { data: posts, pending, refresh } = await useAsyncData<BlogPost[]>(
 
 const showModal = ref(false)
 const saving = ref(false)
+const editingId = ref<number | string | null>(null)
 const editingSlug = ref<string | null>(null)
 const errorMessage = ref('')
 
@@ -45,6 +52,7 @@ const revokePreview = () => {
 
 const openCreateModal = () => {
   revokePreview()
+  editingId.value = null
   editingSlug.value = null
   form.title = ''
   form.excerpt = ''
@@ -58,6 +66,7 @@ const openCreateModal = () => {
 
 const openEditModal = (post: BlogPost) => {
   revokePreview()
+  editingId.value = post.id ?? null
   editingSlug.value = post.slug
   form.title = post.title
   form.excerpt = post.excerpt || ''
@@ -75,6 +84,20 @@ const onFileChange = (event: Event) => {
   revokePreview()
   form.imageFile = file
   form.imagePreview = URL.createObjectURL(file)
+}
+
+const extractErrorMessage = (err: any): string => {
+  const data = err?.data || err?.response?._data
+  if (typeof data === 'string') return data
+  if (data && typeof data === 'object') {
+    if (data.detail) return String(data.detail)
+    const firstKey = Object.keys(data)[0]
+    if (firstKey) {
+      const val = data[firstKey]
+      return `${firstKey}: ${Array.isArray(val) ? val.join(', ') : String(val)}`
+    }
+  }
+  return err?.message || 'Failed to save blog post.'
 }
 
 const handleSubmit = async () => {
@@ -96,21 +119,15 @@ const handleSubmit = async () => {
 
   saving.value = true
   try {
-    if (editingSlug.value) {
-      await client(`/blog/${encodeURIComponent(editingSlug.value)}/`, {
-        method: 'PATCH',
-        body: formData,
-      })
+    if (editingId.value !== null || editingSlug.value) {
+      await updateBlog(editingId.value ?? String(editingSlug.value), formData)
     } else {
-      await client('/blog/', {
-        method: 'POST',
-        body: formData,
-      })
+      await createBlog(formData)
     }
     showModal.value = false
     await refresh()
   } catch (err: any) {
-    errorMessage.value = err?.data?.detail || 'Failed to save blog post.'
+    errorMessage.value = extractErrorMessage(err)
   } finally {
     saving.value = false
   }
@@ -119,10 +136,10 @@ const handleSubmit = async () => {
 const handleDelete = async (post: BlogPost) => {
   if (!confirm(`Delete article "${post.title}"?`)) return
   try {
-    await client(`/blog/${encodeURIComponent(post.slug)}/`, { method: 'DELETE' })
+    await deleteBlog(post.id ?? post.slug)
     await refresh()
-  } catch {
-    alert('Failed to delete blog post.')
+  } catch (err: any) {
+    alert(extractErrorMessage(err))
   }
 }
 
@@ -133,13 +150,13 @@ onUnmounted(revokePreview)
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="font-serif text-2xl font-bold text-[#1D3527]">Journal & Blog Posts</h2>
+        <h2 class="font-serif text-2xl font-bold text-[#1D3527]">Journal &amp; Blog Posts</h2>
         <p class="text-sm text-slate-500">Publish stories, travel guides, and resort announcements.</p>
       </div>
       <button
         type="button"
         @click="openCreateModal"
-        class="rounded-full bg-[#1D3527] px-6 py-2.5 text-sm font-semibold text-[#D4AF37] hover:bg-[#2b4e38]"
+        class="rounded-full bg-[#1D3527] px-6 py-2.5 text-sm font-semibold text-[#D4AF37] hover:bg-[#2b4e38] cursor-pointer"
       >
         + New Article
       </button>
@@ -182,14 +199,14 @@ onUnmounted(revokePreview)
             <button
               type="button"
               @click="openEditModal(post)"
-              class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               Edit
             </button>
             <button
               type="button"
               @click="handleDelete(post)"
-              class="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+              class="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer"
             >
               Delete
             </button>
@@ -209,7 +226,7 @@ onUnmounted(revokePreview)
           <h3 class="font-serif text-xl font-bold text-[#1D3527]">
             {{ editingSlug ? 'Edit Article' : 'New Article' }}
           </h3>
-          <button type="button" @click="showModal = false" class="text-slate-400 hover:text-slate-700">✕</button>
+          <button type="button" @click="showModal = false" class="text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
         </div>
 
         <div v-if="errorMessage" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -244,11 +261,11 @@ onUnmounted(revokePreview)
           </label>
 
           <div class="flex justify-end gap-3 pt-4">
-            <button type="button" @click="showModal = false" class="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancel</button>
+            <button type="button" @click="showModal = false" class="rounded-lg border border-slate-300 px-4 py-2 text-sm cursor-pointer">Cancel</button>
             <button
               type="submit"
               :disabled="saving"
-              class="rounded-lg bg-[#1D3527] px-5 py-2 text-sm font-semibold text-[#D4AF37] disabled:opacity-60"
+              class="rounded-lg bg-[#1D3527] px-5 py-2 text-sm font-semibold text-[#D4AF37] disabled:opacity-60 cursor-pointer"
             >
               {{ saving ? 'Saving...' : editingSlug ? 'Update Article' : 'Publish Article' }}
             </button>
