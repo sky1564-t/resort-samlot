@@ -1,9 +1,19 @@
 <!-- app/components/home/RoomSection.vue -->
 <script setup lang="ts">
 import { computed } from 'vue'
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { Room } from '~/types/room'
 
 const { getRooms } = useApi()
+
+// Fallback data for rooms in case the API fails or returns no results
+const fallbackImage = '/picture/cam2.jpg'
+const imageWidths: Record<string, number> = {
+  [fallbackImage]: 4096,
+  '/picture/31.jpg': 1311,
+  '/picture/22.jpg': 2048,
+}
+const cardSizes = '(min-width: 1344px) 404px, (min-width: 1024px) calc((100vw - 128px) / 3 - 2px), (min-width: 768px) calc((100vw - 112px) / 3 - 2px), (min-width: 640px) calc(100vw - 50px), calc(100vw - 34px)'
 
 type FallbackRoom = Omit<Partial<Room>, 'id'> & {
   id: number
@@ -116,13 +126,17 @@ const formatMeta = (room: any) => {
             :to="room.slug ? `/rooms/${room.slug}` : '/rooms'"
             class="relative block aspect-[4/3] w-full overflow-hidden bg-neutral-100"
           >
-            <img
-              :src="room.cover_image || '/picture/cam2.jpg'"
+            <ResponsiveImage
+              :src="room.cover_image || fallbackImage"
               :alt="room.name"
+              :sizes="cardSizes"
+              :source-width="imageWidths[room.cover_image || fallbackImage]"
+              :fallback="fallbackImage"
+              :fallback-width="imageWidths[fallbackImage]"
               loading="lazy"
               decoding="async"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            >
+            />
           </NuxtLink>
 
           <div class="flex flex-1 flex-col justify-between p-5 sm:p-6">

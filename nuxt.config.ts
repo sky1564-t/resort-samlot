@@ -2,7 +2,11 @@
 import { defineNuxtConfig } from 'nuxt/config'
 
 export default defineNuxtConfig({
-  modules: ['@nuxtjs/tailwindcss'],
+  modules: ['@nuxtjs/tailwindcss', '@nuxt/image'],
+
+  image: {
+    ipx: { http: { domains: [], allowAllDomains: false } },
+  },
 
   compatibilityDate: '2025-07-15',
 
