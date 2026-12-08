@@ -1,6 +1,7 @@
 <!-- app/components/HeroSection.vue -->
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { HeroSection } from '~/types/hero'
 
 const { getHeroByPage } = useApi()
@@ -17,6 +18,17 @@ const { data: hero } = await useAsyncData<HeroSection | null>(
   },
   { default: () => null }
 )
+
+const fallbackImage = '/picture/h1.jpeg'
+const fallbackWidth = 1024
+const heroImage = computed(() => hero.value?.background_image || fallbackImage)
+
+// cover can size the 4:3 photo by height on narrow screens
+const heroSizes = [
+  '(min-width: 1024px) max(100vw, 133.34vh, 747px)',
+  '(min-width: 768px) max(100vw, 122.67vh, 747px)',
+  'max(100vw, 113.34vh, 747px)',
+].join(', ')
 
 const toIso = (date: Date) => {
   const y = date.getFullYear()
@@ -202,11 +214,18 @@ onBeforeUnmount(() => {
   >
     <!-- Background Image Wrapper -->
     <div class="absolute inset-0 overflow-hidden bg-black">
-      <img
-        :src="hero?.background_image || '/picture/h1.jpeg'"
+      <ResponsiveImage
+        :src="heroImage"
         :alt="hero?.title || 'Samlot Diamond Resort'"
+        :sizes="heroSizes"
+        :source-width="heroImage === fallbackImage ? fallbackWidth : undefined"
+        :fallback="fallbackImage"
+        :fallback-width="fallbackWidth"
+        :quality="92"
+        loading="eager"
+        fetchpriority="high"
         class="block h-full w-full object-cover animate-[imageFadeIn_1.5s_ease-out_forwards]"
-      >
+      />
       <div
         class="absolute inset-0 bg-gradient-to-b from-[#0C1D24]/55 via-black/25 to-black/60"
       />
