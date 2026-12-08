@@ -20,7 +20,6 @@ const { data: hero } = await useAsyncData<HeroSection | null>(
 )
 
 const fallbackImage = '/picture/h1.jpeg'
-const fallbackWidth = 1024
 const heroImage = computed(() => hero.value?.background_image || fallbackImage)
 
 // cover can size the 4:3 photo by height on narrow screens
@@ -218,10 +217,7 @@ onBeforeUnmount(() => {
         :src="heroImage"
         :alt="hero?.title || 'Samlot Diamond Resort'"
         :sizes="heroSizes"
-        :source-width="heroImage === fallbackImage ? fallbackWidth : undefined"
         :fallback="fallbackImage"
-        :fallback-width="fallbackWidth"
-        :quality="92"
         loading="eager"
         fetchpriority="high"
         class="block h-full w-full object-cover animate-[imageFadeIn_1.5s_ease-out_forwards]"

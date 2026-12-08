@@ -1,6 +1,16 @@
 <!-- app/components/home/ResortView.vue -->
 <script setup lang="ts">
 import { ref } from 'vue'
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
+import { roomImageSizes } from '~/utils/roomImageSizes'
+
+// constants for responsive image sizes used in the collage and story sections
+// These sizes are used to determine how the images should be displayed at different viewport widths
+const collageSizes = '(min-width: 1280px) 294px, (min-width: 1024px) calc(25vw - 27px), (min-width: 768px) calc(25vw - 23px), (min-width: 640px) calc((100vw - 72px) / 3), calc((100vw - 48px) / 3)'
+// landscape photos need more pixels to cover the taller frames.
+const tallCollageSizes = '(min-width: 1280px) 523px, (min-width: 1024px) calc(44.45vw - 48px), (min-width: 768px) calc(44.45vw - 41px), (min-width: 640px) calc((100vw - 72px) * 16 / 27), calc((100vw - 48px) * 16 / 27)'
+const storySizes = '(min-width: 1280px) 612px, (min-width: 1024px) calc(55.56vw - 102px), (min-width: 768px) calc(55.56vw - 67px), (min-width: 640px) calc((100vw - 64px) * 10 / 9), calc((100vw - 44px) * 10 / 9)'
+const cabinSizes = '(min-width: 1280px) 459px, (min-width: 1024px) calc(41.67vw - 77px), (min-width: 768px) calc(41.67vw - 50px), (min-width: 640px) calc((100vw - 64px) * 5 / 6), calc((100vw - 44px) * 5 / 6)'
 
 const isNight = ref(false)
 
@@ -80,48 +90,54 @@ const images = {
       <div class="relative ml-auto mt-10 md:-mt-8 md:w-3/4">
         <div class="grid grid-cols-3 items-end gap-2 sm:gap-3 md:gap-4">
           <div class="relative aspect-[3/4] overflow-hidden rounded-xl">
-            <img
+            <ResponsiveImage
               :src="images.day.collage1"
+              :sizes="roomImageSizes"
               alt="Samlot day view 1"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-0' : 'opacity-100'"
-            >
-            <img
+            />
+            <ResponsiveImage
               :src="images.night.collage1"
+              :sizes="tallCollageSizes"
               alt="Samlot night view 1"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-100' : 'opacity-0'"
-            >
+            />
           </div>
 
           <div class="relative mb-6 sm:mb-8 aspect-[3/4] overflow-hidden rounded-xl">
-            <img
+            <ResponsiveImage
               :src="images.day.collage2"
+              :sizes="tallCollageSizes"
               alt="Samlot day view 2"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-0' : 'opacity-100'"
-            >
-            <img
+            />
+            <ResponsiveImage
               :src="images.night.collage2"
+              :sizes="tallCollageSizes"
               alt="Samlot night view 2"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-100' : 'opacity-0'"
-            >
+            />
           </div>
 
           <div class="relative aspect-[4/3] overflow-hidden rounded-xl">
-            <img
+            <ResponsiveImage
               :src="images.day.collage3"
+              :sizes="collageSizes"
               alt="Samlot day view 3"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-0' : 'opacity-100'"
-            >
-            <img
+            />
+            <ResponsiveImage
               :src="images.night.collage3"
+              :sizes="collageSizes"
               alt="Samlot night view 3"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-100' : 'opacity-0'"
-            >
+            />
           </div>
         </div>
       </div>
@@ -137,33 +153,37 @@ const images = {
       <div class="grid items-center gap-10 md:grid-cols-2 lg:gap-20">
         <div class="grid grid-cols-2 gap-3 sm:gap-4">
           <div class="relative aspect-[3/5] overflow-hidden rounded-xl">
-            <img
+            <ResponsiveImage
               :src="images.day.bottom1"
+              :sizes="storySizes"
               alt="Mountain stay day"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-0' : 'opacity-100'"
-            >
-            <img
+            />
+            <ResponsiveImage
               :src="images.night.bottom1"
+              :sizes="storySizes"
               alt="Mountain stay night"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-100' : 'opacity-0'"
-            >
+            />
           </div>
 
           <div class="relative mt-10 sm:mt-12 aspect-[4/5] overflow-hidden rounded-xl">
-            <img
+            <ResponsiveImage
               :src="images.day.bottom2"
+              :sizes="roomImageSizes"
               alt="Cabin detail day"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-0' : 'opacity-100'"
-            >
-            <img
+            />
+            <ResponsiveImage
               :src="images.night.bottom2"
+              :sizes="cabinSizes"
               alt="Cabin detail night"
               class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
               :class="isNight ? 'opacity-100' : 'opacity-0'"
-            >
+            />
           </div>
         </div>
 

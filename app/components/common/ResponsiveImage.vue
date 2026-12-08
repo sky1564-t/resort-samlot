@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import staticImages from '~/assets/static-images.json'
 
 // this component is a wrapper around the native <img> element that
 // provides responsive image support
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<{
 
 const image = useImage()
 const widths = [320, 360, 448, 640, 768, 960, 1080, 1200]
+const staticVariants: Record<string, { width: number, url: string }[]> = staticImages
 const element = ref<HTMLImageElement>()
 const failed = ref<string[]>([])
 const originalOnly = ref(false)
@@ -37,10 +39,13 @@ const source = computed(() => [primary.value, fallback.value].find(value => valu
 const sourceWidth = computed(() => source.value === primary.value ? props.sourceWidth : props.fallbackWidth)
 const candidates = computed(() => {
   const path = source.value
+  if (originalOnly.value || !props.sizes || !path) return []
+
+  // bundled variants are ready to serve without runtime image processing.
+  if (staticVariants[path]) return staticVariants[path]
 
   // resize local photos only when we know their original width.
-  if (originalOnly.value || !props.sizes || !sourceWidth.value ||
-    !path || !/^\/picture\/[\w./-]+\.(jpe?g|png|webp)$/i.test(path)) return []
+  if (!sourceWidth.value || !/^\/picture\/[\w./-]+\.(jpe?g|png|webp)$/i.test(path)) return []
 
   const maxWidth = Math.min(sourceWidth.value, 1200)
   return [...widths.filter(width => width < maxWidth), maxWidth].map(width => ({

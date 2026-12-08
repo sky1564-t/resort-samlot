@@ -1,0 +1,214 @@
+{
+  "/picture/h1.jpeg": [
+    {
+      "width": 768,
+      "url": "/optimized/h1-768-4e268dbf3625.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/h1-960-c7f26e1128ec.webp"
+    },
+    {
+      "width": 1024,
+      "url": "/optimized/h1-1024-52260f3dbd95.webp"
+    }
+  ],
+  "/picture/cam2.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/cam2-320-ef5b9aa9c4ad.webp"
+    },
+    {
+      "width": 448,
+      "url": "/optimized/cam2-448-6975254b2b61.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/cam2-640-363166ff39d7.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/cam2-960-2fb1223d6a08.webp"
+    },
+    {
+      "width": 1080,
+      "url": "/optimized/cam2-1080-97113b4fe656.webp"
+    },
+    {
+      "width": 1600,
+      "url": "/optimized/cam2-1600-83db420e6278.webp"
+    }
+  ],
+  "/picture/31.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/31-320-da7cd00f23a4.webp"
+    },
+    {
+      "width": 448,
+      "url": "/optimized/31-448-2393908507db.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/31-640-77a0c55e93d2.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/31-960-f8cc1501938e.webp"
+    },
+    {
+      "width": 1080,
+      "url": "/optimized/31-1080-588e418a5510.webp"
+    },
+    {
+      "width": 1311,
+      "url": "/optimized/31-1311-e8915ffee38a.webp"
+    }
+  ],
+  "/picture/22.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/22-320-e12cf71e34da.webp"
+    },
+    {
+      "width": 448,
+      "url": "/optimized/22-448-6ad606f33ce7.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/22-640-fe46ea70aecd.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/22-960-a6dd0581d1a9.webp"
+    },
+    {
+      "width": 1080,
+      "url": "/optimized/22-1080-2b002e7517a7.webp"
+    },
+    {
+      "width": 1600,
+      "url": "/optimized/22-1600-af796b787198.webp"
+    }
+  ],
+  "/picture/18.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/18-320-b92ebb7c42de.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/18-640-7faf008561ea.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/18-960-7b32a55479f6.webp"
+    }
+  ],
+  "/picture/19.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/19-320-506d7b368519.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/19-640-710e2c193b38.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/19-960-ad05e4e99af0.webp"
+    }
+  ],
+  "/picture/21.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/21-320-f7d8e6568586.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/21-640-d0321efaa936.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/21-960-58b9ff3d62a8.webp"
+    },
+    {
+      "width": 1280,
+      "url": "/optimized/21-1280-9a1b74a28acc.webp"
+    }
+  ],
+  "/picture/11.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/11-320-92dac3ffc1e8.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/11-640-7409e30f93e6.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/11-960-59c66eef4cdf.webp"
+    }
+  ],
+  "/picture/12.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/12-320-1184c40ec984.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/12-640-fd7a498a837d.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/12-960-e666f95725da.webp"
+    }
+  ],
+  "/picture/13.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/13-320-821bfbda6cf6.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/13-640-2027625fe9cc.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/13-960-e44e2373045f.webp"
+    }
+  ],
+  "/picture/14.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/14-320-53e9e9ca7aef.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/14-640-a95e9a3c8aa5.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/14-960-ba95c06583cb.webp"
+    },
+    {
+      "width": 1280,
+      "url": "/optimized/14-1280-8fda0f6b77dc.webp"
+    }
+  ],
+  "/picture/35.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/35-320-2bcd1e4eaefa.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/35-640-c9c53eedca01.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/35-960-23ae20d49e6e.webp"
+    }
+  ]
+}

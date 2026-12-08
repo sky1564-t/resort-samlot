@@ -1,6 +1,8 @@
 <!-- app/components/RoomTest.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { Room } from '~/types/room'
+import { roomImageSizes } from '~/utils/roomImageSizes'
 
 useHead({
   title: 'Rooms & Suites | Samlot Diamond Resort'
@@ -284,9 +286,11 @@ onBeforeUnmount(() => {
             :to="room.slug ? `/rooms/${room.slug}` : getRoomBookingLink(room)"
             class="relative block aspect-[4/3] w-full overflow-hidden bg-neutral-100"
           >
-            <img
+            <ResponsiveImage
               :src="room.cover_image || '/picture/cam2.jpg'"
               :alt="room.name"
+              :sizes="roomImageSizes"
+              fallback="/picture/cam2.jpg"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
           </NuxtLink>
