@@ -2,8 +2,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useHead } from '#imports'
+import GalleryVideoTile from '~/components/GalleryVideoTile.vue'
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import {
   GALLERY_FILTER_TABS,
+  GALLERY_TILE_SIZES,
   getPinterestAspectClass,
   type GalleryCategory,
   type GalleryMediaItem,
@@ -20,7 +23,6 @@ const {
   loadedMap,
   markLoaded,
   filterByCategory,
-  preloadImages,
   loadGallery,
 } = useGallery()
 
@@ -55,20 +57,14 @@ const nextMedia = () => {
   const idx = currentIndex.value
   const total = gallery.value.length
   if (idx === null || total === 0) return
-  const next = (idx + 1) % total
-  currentIndex.value = next
-  const neighbor = gallery.value[(next + 1) % total]
-  if (neighbor) preloadImages([neighbor], 1)
+  currentIndex.value = (idx + 1) % total
 }
 
 const prevMedia = () => {
   const idx = currentIndex.value
   const total = gallery.value.length
   if (idx === null || total === 0) return
-  const prev = (idx - 1 + total) % total
-  currentIndex.value = prev
-  const neighbor = gallery.value[(prev - 1 + total) % total]
-  if (neighbor) preloadImages([neighbor], 1)
+  currentIndex.value = (idx - 1 + total) % total
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
@@ -80,12 +76,10 @@ const handleKeydown = (e: KeyboardEvent) => {
 
 watch(mediaFilter, () => {
   currentIndex.value = null
-  preloadImages(gallery.value, 8)
 })
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
-  preloadImages(gallery.value, 8)
   await loadGallery()
 })
 
@@ -145,15 +139,18 @@ onUnmounted(() => {
             v-for="entry in col"
             :key="entry.item.id ?? `${entry.item.src}-${entry.index}`"
             type="button"
+            :aria-label="entry.item.type === 'video' ? `Play ${entry.item.title}` : undefined"
             :class="[
               'masonry-card group relative w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm',
               getPinterestAspectClass(entry.index),
             ]"
             @click="currentIndex = entry.index"
           >
-            <img
+            <ResponsiveImage
               v-if="entry.item.type === 'image'"
-              :src="entry.item.src"
+              :src="entry.item.thumbnail || entry.item.src"
+              :fallback="entry.item.src"
+              :sizes="GALLERY_TILE_SIZES"
               :alt="entry.item.title"
               :loading="entry.index < 8 ? 'eager' : 'lazy'"
               :fetchpriority="entry.index < 4 ? 'high' : 'auto'"
@@ -165,22 +162,13 @@ onUnmounted(() => {
               ]"
             />
 
-            <template v-else-if="entry.item.type === 'video'">
-              <video
-                :key="entry.item.src"
-                :src="entry.item.src"
-                @loadeddata="markLoaded(entry.item.src)"
-                :class="[
-                  'h-full w-full object-cover transition-opacity duration-300',
-                  loadedMap[entry.item.src] ? 'opacity-100' : 'opacity-0',
-                ]"
-                autoplay
-                muted
-                loop
-                playsinline
-                preload="none"
-              />
-            </template>
+            <GalleryVideoTile
+              v-else
+              :key="entry.item.src"
+              :src="entry.item.src"
+              :poster="entry.item.poster"
+              :enabled="currentIndex === null"
+            />
 
             <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
           </button>
@@ -224,6 +212,8 @@ onUnmounted(() => {
           :key="activeMedia.src"
           :src="activeMedia.src"
           class="max-h-[82vh] w-auto object-contain"
+          :poster="activeMedia.poster"
+          controls
           muted
           autoplay
           loop

@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   fallbackWidth?: number
 }>(), { quality: 82 })
 
+const emit = defineEmits<{ load: [] }>()
+
 const image = useImage()
 const widths = [320, 360, 448, 640, 768, 960, 1080, 1200]
 const staticVariants: Record<string, { width: number, url: string }[]> = staticImages
@@ -75,7 +77,9 @@ watch([primary, fallback], () => {
 })
 
 onMounted(() => {
-  if (source.value && element.value?.complete && !element.value.naturalWidth) onError()
+  if (!source.value || !element.value?.complete) return
+  if (element.value.naturalWidth) emit('load')
+  else onError()
 })
 </script>
 
@@ -91,6 +95,7 @@ onMounted(() => {
     :style="{ aspectRatio }"
     :loading="loading"
     :fetchpriority="fetchpriority"
+    @load="emit('load')"
     @error="onError"
   >
 </template>

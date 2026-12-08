@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import galleryBundled from '../app/assets/gallery-bundled.json' with { type: 'json' }
 
 // this script generates optimized static images for the resort-samlot project using Nuxt's IPX image processing library. It reads a list of source images, processes them into various widths and formats, and saves the optimized images to the public directory. A manifest file is also created to map the original images to their optimized variants.
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -32,6 +33,10 @@ const images = [
   ['14.jpg', 84, tallStoryWidths],
   ['35.jpg', 84, resortWidths],
 ]
+const existingImages = new Set(images.map(([name]) => name))
+for (const name of galleryBundled.images) {
+  if (!existingImages.has(name)) images.push([name, 82, [320, 480, 640, 960]])
+}
 
 await mkdir(outputDir, { recursive: true })
 const manifest = {}
