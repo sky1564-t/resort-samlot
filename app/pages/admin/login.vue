@@ -73,7 +73,7 @@ const inputClass =
       <div class="mb-8 text-center">
         <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#17362D]/10 bg-[#FAF9F6] p-2 shadow-xs">
           <img
-            src="/logo/logo-b.png"
+            src="/logo/samlot-diamond-logo-v1.webp"
             alt="Samlot Diamond Resort"
             class="h-full w-full object-contain"
           >

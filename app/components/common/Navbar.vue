@@ -142,7 +142,7 @@ onBeforeUnmount(() => {
           ]"
         >
           <img
-            src="/logo/logo-b.png"
+            src="/logo/samlot-diamond-logo-v1.webp"
             alt="Samlot Diamond Resort"
             class="h-full w-full object-contain"
           >
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
             class="flex flex-col items-center mb-6 group"
           >
             <img
-              src="/logo/logo-b.png"
+              src="/logo/samlot-diamond-logo-v1.webp"
               alt="Samlot Diamond Resort"
               class="mb-2 w-14 sm:w-16 transition-transform group-hover:scale-105"
             >

@@ -62,7 +62,7 @@ const subscribe = async () => {
           >
             <div class="flex h-12 w-12 md:h-14 md:w-14 items-center justify-center transition-transform duration-300 group-hover:scale-105">
               <img
-                src="/logo/logo-b.png"
+                src="/logo/samlot-diamond-logo-v1.webp"
                 alt="Samlot Diamond Resort"
                 class="h-full w-full object-contain"
               >
