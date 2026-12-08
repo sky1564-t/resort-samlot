@@ -1,10 +1,57 @@
+// app/middleware/admin-auth.ts
 export default defineNuxtRouteMiddleware((to) => {
-  const token = useCookie<string | null>('access_token', {
+  const cookieOpts = {
     path: '/',
-    sameSite: 'lax',
-  })
+    sameSite: 'lax' as const,
+    maxAge: 60 * 60 * 24,
+  }
 
-  const hasToken = Boolean(token.value && token.value.trim())
+  const token = useCookie<string | null>('access_token', cookieOpts)
+  const refreshToken = useCookie<string | null>('refresh_token', {
+    ...cookieOpts,
+    maxAge: 60 * 60 * 24 * 7,
+  })
+  const lastAdminPath = useCookie<string | null>('admin_last_path', cookieOpts)
+
+  const trimmedToken = token.value?.trim() || ''
+  const hasToken = Boolean(trimmedToken)
+
+  // Auto-save normalized token & active admin route
+  if (hasToken && token.value !== trimmedToken) {
+    token.value = trimmedToken
+  }
+  if (refreshToken.value && !refreshToken.value.trim()) {
+    refreshToken.value = null
+  }
+
+  if (import.meta.client) {
+    const pcStorageKey = 'samlot_admin_pc_verified_v1'
+    try {
+      const existingPcRecord = localStorage.getItem(pcStorageKey)
+      if (!existingPcRecord) {
+        localStorage.setItem(
+          pcStorageKey,
+          JSON.stringify({
+            verified: true,
+            firstSavedAt: new Date().toISOString(),
+            platform: navigator.platform || 'unknown',
+            userAgent: navigator.userAgent || 'unknown',
+          })
+        )
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    if (hasToken && to.path.startsWith('/admin') && to.path !== '/admin/login') {
+      lastAdminPath.value = to.fullPath
+      try {
+        localStorage.setItem('samlot_admin_last_route', to.fullPath)
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+  }
 
   if (!hasToken && to.path !== '/admin/login') {
     const redirectTarget = to.fullPath.startsWith('/admin') ? to.fullPath : '/admin'
@@ -16,10 +63,11 @@ export default defineNuxtRouteMiddleware((to) => {
 
   if (hasToken && to.path === '/admin/login') {
     const redirectParam = typeof to.query.redirect === 'string' ? to.query.redirect : ''
-    const safeDestination =
-      redirectParam.startsWith('/admin') && redirectParam !== '/admin/login'
-        ? redirectParam
-        : '/admin'
-    return navigateTo(safeDestination)
+    const savedPath = lastAdminPath.value || ''
+    const destination =
+      (redirectParam.startsWith('/admin') && redirectParam !== '/admin/login' && redirectParam) ||
+      (savedPath.startsWith('/admin') && savedPath !== '/admin/login' && savedPath) ||
+      '/admin'
+    return navigateTo(destination)
   }
 })

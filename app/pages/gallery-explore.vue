@@ -1,0 +1,252 @@
+<!-- app/pages/gallery-explore.vue -->
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useHead } from '#imports'
+import {
+  GALLERY_FILTER_TABS,
+  getPinterestAspectClass,
+  type GalleryCategory,
+  type GalleryMediaItem,
+} from '~/composables/useGallery'
+
+useHead({
+  title: 'Explore All Moments | Samlot Diamond Resort',
+})
+
+const route = useRoute()
+const COLUMN_COUNT = 4
+
+const {
+  loadedMap,
+  markLoaded,
+  filterByCategory,
+  preloadImages,
+  loadGallery,
+} = useGallery()
+
+const initialCat = String(route.query.category || 'all') as GalleryCategory
+const mediaFilter = ref<GalleryCategory>(
+  GALLERY_FILTER_TABS.some((t) => t.value === initialCat) ? initialCat : 'all'
+)
+const currentIndex = ref<number | null>(null)
+
+const gallery = computed(() => filterByCategory(mediaFilter.value))
+
+const masonryColumns = computed(() => {
+  const cols: Array<Array<{ item: GalleryMediaItem; index: number }>> = Array.from(
+    { length: COLUMN_COUNT },
+    () => []
+  )
+  gallery.value.forEach((item, index) => {
+    cols[index % COLUMN_COUNT]!.push({ item, index })
+  })
+  return cols
+})
+
+const activeMedia = computed(() =>
+  currentIndex.value === null ? null : (gallery.value[currentIndex.value] ?? null)
+)
+
+const closeLightbox = () => {
+  currentIndex.value = null
+}
+
+const nextMedia = () => {
+  const idx = currentIndex.value
+  const total = gallery.value.length
+  if (idx === null || total === 0) return
+  const next = (idx + 1) % total
+  currentIndex.value = next
+  const neighbor = gallery.value[(next + 1) % total]
+  if (neighbor) preloadImages([neighbor], 1)
+}
+
+const prevMedia = () => {
+  const idx = currentIndex.value
+  const total = gallery.value.length
+  if (idx === null || total === 0) return
+  const prev = (idx - 1 + total) % total
+  currentIndex.value = prev
+  const neighbor = gallery.value[(prev - 1 + total) % total]
+  if (neighbor) preloadImages([neighbor], 1)
+}
+
+const handleKeydown = (e: KeyboardEvent) => {
+  if (currentIndex.value === null) return
+  if (e.key === 'Escape') closeLightbox()
+  else if (e.key === 'ArrowRight') nextMedia()
+  else if (e.key === 'ArrowLeft') prevMedia()
+}
+
+watch(mediaFilter, () => {
+  currentIndex.value = null
+  preloadImages(gallery.value, 8)
+})
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleKeydown)
+  preloadImages(gallery.value, 8)
+  await loadGallery()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+})
+</script>
+
+<template>
+  <div class="min-h-screen bg-white pt-28 md:pt-32 pb-16 md:pb-24 font-['Inter',sans-serif]">
+    <section class="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+      <!-- Top Header -->
+      <div class="mb-8 flex flex-col gap-4 border-b border-neutral-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p class="font-['Cinzel'] text-xs uppercase tracking-[0.28em] text-[#9E7C38]">
+            Samlot Diamond Resort
+          </p>
+          <h1 class="mt-1 font-['Cinzel'] text-3xl sm:text-4xl font-medium text-neutral-900">
+            Explore All Moments
+          </h1>
+        </div>
+
+        <NuxtLink
+          to="/gallery"
+          class="text-xs font-semibold uppercase tracking-wider text-[#17362D] transition hover:text-[#C8A45D]"
+        >
+          ← Back to Highlights
+        </NuxtLink>
+      </div>
+
+      <!-- Category Filters -->
+      <div class="mb-8 flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <button
+          v-for="tab in GALLERY_FILTER_TABS"
+          :key="tab.value"
+          type="button"
+          @click="mediaFilter = tab.value"
+          :class="[
+            'rounded-full px-4 sm:px-5 py-1.5 sm:py-2 text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer border',
+            mediaFilter === tab.value
+              ? 'bg-[#17362D] text-white border-[#17362D] shadow-sm'
+              : 'bg-white text-neutral-700 border-neutral-300 hover:border-[#17362D] hover:text-[#17362D]',
+          ]"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <!-- 4-Column Pinterest Masonry (All Items, Off-Screen Skipped Until Scroll) -->
+      <div class="grid grid-cols-2 items-start gap-3 sm:gap-4 lg:grid-cols-4">
+        <div
+          v-for="(col, colIdx) in masonryColumns"
+          :key="colIdx"
+          class="flex min-w-0 flex-col gap-3 sm:gap-4"
+        >
+          <button
+            v-for="entry in col"
+            :key="entry.item.id ?? `${entry.item.src}-${entry.index}`"
+            type="button"
+            :class="[
+              'masonry-card group relative w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm',
+              getPinterestAspectClass(entry.index),
+            ]"
+            @click="currentIndex = entry.index"
+          >
+            <img
+              v-if="entry.item.type === 'image'"
+              :src="entry.item.src"
+              :alt="entry.item.title"
+              :loading="entry.index < 8 ? 'eager' : 'lazy'"
+              :fetchpriority="entry.index < 4 ? 'high' : 'auto'"
+              decoding="async"
+              @load="markLoaded(entry.item.src)"
+              :class="[
+                'h-full w-full object-cover transition-opacity duration-300',
+                loadedMap[entry.item.src] ? 'opacity-100' : 'opacity-0',
+              ]"
+            />
+
+            <template v-else-if="entry.item.type === 'video'">
+              <video
+                :key="entry.item.src"
+                :src="entry.item.src"
+                @loadeddata="markLoaded(entry.item.src)"
+                :class="[
+                  'h-full w-full object-cover transition-opacity duration-300',
+                  loadedMap[entry.item.src] ? 'opacity-100' : 'opacity-0',
+                ]"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="none"
+              />
+            </template>
+
+            <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lightbox Modal (Muted Video) -->
+    <div
+      v-if="activeMedia"
+      class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+      @click.self="closeLightbox"
+    >
+      <button
+        type="button"
+        aria-label="Close"
+        @click="closeLightbox"
+        class="absolute right-5 top-5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+      >
+        ✕
+      </button>
+
+      <button
+        type="button"
+        aria-label="Previous"
+        @click="prevMedia"
+        class="absolute left-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:left-8"
+      >
+        ‹
+      </button>
+
+      <div class="max-h-[85vh] max-w-5xl overflow-hidden rounded-2xl bg-black shadow-2xl">
+        <img
+          v-if="activeMedia.type === 'image'"
+          :src="activeMedia.src"
+          :alt="activeMedia.title"
+          class="max-h-[82vh] w-auto object-contain"
+        />
+        <video
+          v-else
+          :key="activeMedia.src"
+          :src="activeMedia.src"
+          class="max-h-[82vh] w-auto object-contain"
+          muted
+          autoplay
+          loop
+          playsinline
+          preload="metadata"
+        />
+      </div>
+
+      <button
+        type="button"
+        aria-label="Next"
+        @click="nextMedia"
+        class="absolute right-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:right-8"
+      >
+        ›
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.masonry-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 320px;
+}
+</style>

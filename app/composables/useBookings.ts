@@ -1,8 +1,63 @@
 // app/composables/useBooking.ts
+import { reactive, ref, computed, watch, onUnmounted } from 'vue'
 import type { Room } from '~/types/room'
-import type { Booking, BookingPayload } from '~/types/booking'
+import type { BookingPayload } from '~/types/booking'
 
 export type PaymentMethod = 'bakong_khqr' | 'bank_transfer' | 'pay_at_resort'
+
+export interface BookingAddOn {
+  id: string
+  label: string
+  price: number
+  leadTime: string
+  seasonal?: boolean
+  description: string
+}
+
+export interface SubmitBookingOptions {
+  extraAmount?: number
+  extraNotes?: string
+  allowCartOnly?: boolean
+}
+
+export const BOOKING_ADDONS: BookingAddOn[] = [
+  {
+    id: 'bbq',
+    label: 'Mountain Sunset BBQ Set (2 Pax)',
+    price: 18,
+    leadTime: 'Order 3h ahead',
+    description: 'Grilled meats, organic farm vegetables, house sauce & drinks for 2.',
+  },
+  {
+    id: 'breakfast',
+    label: 'Morning Cloud Breakfast Set (2 Pax)',
+    price: 8,
+    leadTime: 'Order 1 day ahead',
+    description: 'Warm morning breakfast, hot coffee or tea, and fresh seasonal fruit.',
+  },
+  {
+    id: 'fruit',
+    label: 'Golden Milk Fruit Basket',
+    price: 12,
+    leadTime: 'Order 2h ahead',
+    seasonal: true,
+    description: '100% natural Samlot Golden Milk Fruit freshly picked + orchard walk.',
+  },
+  {
+    id: 'romantic',
+    label: 'Romantic / Anniversary Floral Setup',
+    price: 25,
+    leadTime: 'Order 24h ahead',
+    description: 'Fresh flowers, candlelight, and photo setup for birthdays or proposals.',
+  },
+]
+
+const toLocalIso = (d: Date) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
 
 export const useBooking = () => {
   const route = useRoute()
@@ -10,9 +65,23 @@ export const useBooking = () => {
 
   const { data: rooms } = useAsyncData<Room[]>(
     'booking-rooms',
-    () => getRooms(),
+    async () => {
+      try {
+        const res: any = await getRooms()
+        return Array.isArray(res) ? res : (res?.results || [])
+      } catch {
+        return []
+      }
+    },
     { default: () => [] }
   )
+
+  const initialAddOns = typeof route.query.addons === 'string'
+    ? route.query.addons
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => BOOKING_ADDONS.some((item) => item.id === id))
+    : []
 
   const form = reactive({
     room: (route.query.room as string) || '',
@@ -26,16 +95,28 @@ export const useBooking = () => {
     phone: '',
     nationality: '',
     notes: '',
+    addons: initialAddOns as string[],
     paymentMethod: 'bakong_khqr' as PaymentMethod,
     paymentReference: '',
   })
 
-  if (route.query.guests === '1 Adult') {
+  const rawGuests = typeof route.query.guests === 'string' ? route.query.guests.trim() : ''
+  if (rawGuests === '1 Adult') {
     form.adults = 1
     form.children = 0
-  } else if (route.query.guests === 'Family (2A + 2C)') {
+  } else if (rawGuests === 'Family (2A + 2C)') {
     form.adults = 2
     form.children = 2
+  } else if (/^\d+$/.test(rawGuests)) {
+    form.adults = Math.max(1, Number(rawGuests))
+  }
+
+  const toggleAddOn = (id: string) => {
+    if (form.addons.includes(id)) {
+      form.addons = form.addons.filter((item) => item !== id)
+    } else {
+      form.addons = [...form.addons, id]
+    }
   }
 
   const errors = reactive<Record<string, string>>({})
@@ -62,9 +143,10 @@ export const useBooking = () => {
 
   const nights = computed(() => {
     if (!form.checkIn || !form.checkOut) return 0
-    const start = new Date(form.checkIn)
-    const end = new Date(form.checkOut)
-    const diff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+    const start = new Date(`${form.checkIn}T00:00:00`)
+    const end = new Date(`${form.checkOut}T00:00:00`)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0
+    const diff = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
     return diff > 0 ? diff : 0
   })
 
@@ -72,8 +154,20 @@ export const useBooking = () => {
     return selectedRoom.value ? Number(selectedRoom.value.price_per_night) : 0
   })
 
-  const total = computed(() => {
+  const roomSubtotal = computed(() => {
     return nights.value * rate.value
+  })
+
+  const selectedAddOnItems = computed(() =>
+    BOOKING_ADDONS.filter((item) => form.addons.includes(item.id))
+  )
+
+  const addonsTotal = computed(() =>
+    selectedAddOnItems.value.reduce((sum, item) => sum + item.price, 0)
+  )
+
+  const total = computed(() => {
+    return Number((roomSubtotal.value + addonsTotal.value).toFixed(2))
   })
 
   let availabilityRequestId = 0
@@ -96,20 +190,28 @@ export const useBooking = () => {
     }
   )
 
-  const validate = () => {
+  const validate = (allowCartOnly = false) => {
     Object.keys(errors).forEach((key) => delete errors[key])
 
-    if (!form.room || !selectedRoom.value) {
+    const hasRoom = Boolean(selectedRoom.value)
+    if (!hasRoom && !allowCartOnly) {
       errors.room = 'Please select a room.'
     }
-    if (!form.checkIn) {
-      errors.checkIn = 'Please select a check-in date.'
+
+    if (hasRoom) {
+      if (!form.checkIn) {
+        errors.checkIn = 'Please select a check-in date.'
+      }
+      if (!form.checkOut) {
+        errors.checkOut = 'Please select a check-out date.'
+      } else if (form.checkIn && nights.value <= 0) {
+        errors.checkOut = 'Check-out must be after check-in.'
+      }
+      if (available.value === false) {
+        errors.room = 'This room is not available for the selected dates.'
+      }
     }
-    if (!form.checkOut) {
-      errors.checkOut = 'Please select a check-out date.'
-    } else if (form.checkIn && nights.value <= 0) {
-      errors.checkOut = 'Check-out must be after check-in.'
-    }
+
     if (form.adults < 1) {
       errors.adults = 'At least one adult is required.'
     } else if (selectedRoom.value && form.adults > selectedRoom.value.max_adults) {
@@ -128,9 +230,6 @@ export const useBooking = () => {
     }
     if (!form.phone.trim()) {
       errors.phone = 'Phone number is required.'
-    }
-    if (available.value === false) {
-      errors.room = 'This room is not available for the selected dates.'
     }
 
     return Object.keys(errors).length === 0
@@ -202,37 +301,74 @@ export const useBooking = () => {
       if (method === 'pay_at_resort') {
         status.value = 'sent'
       }
+    } catch {
+      paymentMessage.value = 'Unable to switch payment method right now.'
     } finally {
       isCheckingPayment.value = false
     }
   }
 
-  const submit = async () => {
+  const submit = async (options?: SubmitBookingOptions) => {
     serverError.value = ''
     paymentMessage.value = ''
     if (status.value === 'sending') return
-    if (!validate() || !selectedRoom.value) return
+
+    const allowCartOnly = Boolean(options?.allowCartOnly)
+    if (!validate(allowCartOnly)) return
+    if (!selectedRoom.value && !allowCartOnly) return
+
+    const fallbackRoomId = rooms.value[0]?.id ?? 0
+    const accommodationId = selectedRoom.value ? selectedRoom.value.id : fallbackRoomId
+    if (!accommodationId) {
+      serverError.value = 'Please select a stay option.'
+      status.value = 'error'
+      return
+    }
+
+    const today = new Date()
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    const effectiveCheckIn = form.checkIn || toLocalIso(today)
+    const effectiveCheckOut = form.checkOut || (form.checkIn ? form.checkIn : toLocalIso(tomorrow))
+
+    const finalTotal = Number(
+      (total.value + (Number(options?.extraAmount) || 0)).toFixed(2)
+    )
 
     status.value = 'sending'
     try {
+      const addOnsNote = selectedAddOnItems.value.length
+        ? `Selected Add-ons: ${selectedAddOnItems.value
+            .map((item) => `${item.label} (+$${item.price})`)
+            .join(', ')}`
+        : ''
+
+      const combinedNotes = [
+        !selectedRoom.value && form.room ? `Order Type: ${form.room}` : '',
+        addOnsNote,
+        options?.extraNotes?.trim() || '',
+        form.notes.trim(),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+
       const payload: BookingPayload & {
         accommodation_type: number
         total_amount?: number
         payment_method?: PaymentMethod
       } = {
-        accommodation_type: selectedRoom.value.id,
-        check_in: form.checkIn,
-        check_out: form.checkOut,
+        accommodation_type: accommodationId,
+        check_in: effectiveCheckIn,
+        check_out: effectiveCheckOut,
         adults: form.adults,
         children: form.children,
-        total_amount: total.value,
+        total_amount: finalTotal,
         payment_method: form.paymentMethod,
         first_name: form.firstName.trim(),
         last_name: form.lastName.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
         nationality: form.nationality.trim(),
-        notes: form.notes.trim(),
+        notes: combinedNotes,
       }
 
       const res: any = await createBooking(payload as BookingPayload)
@@ -266,6 +402,7 @@ export const useBooking = () => {
     bookingCode.value = ''
     activeBooking.value = null
     form.paymentReference = ''
+    form.addons = []
     available.value = null
     Object.keys(errors).forEach((key) => delete errors[key])
   }
@@ -277,12 +414,17 @@ export const useBooking = () => {
   return {
     form,
     rooms,
+    bookingAddOns: BOOKING_ADDONS,
+    selectedAddOnItems,
+    toggleAddOn,
     errors,
     status,
     serverError,
     available,
     nights,
     rate,
+    roomSubtotal,
+    addonsTotal,
     total,
     bookingCode,
     activeBooking,

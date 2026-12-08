@@ -1,0 +1,172 @@
+// app/composables/useCart.ts
+import { computed, watch } from 'vue'
+
+export interface CartItem {
+  id: number | string
+  name: string
+  price: number
+  quantity: number
+  image?: string
+  itemType?: 'stay' | 'food' | 'addon' | string
+  unitLabel?: string
+  checkIn?: string
+  checkOut?: string
+  nights?: number
+  lead_time?: string
+}
+
+const CART_STORAGE_KEY = 'samlot_diamond_cart_v1'
+
+export const getCartItemTotal = (item: CartItem): number => {
+  const unitPrice = Number(item.price) || 0
+  const qty = Number(item.quantity) || 1
+  const nightsMultiplier = item.itemType === 'stay' ? Math.max(1, Number(item.nights) || 1) : 1
+  return Number((unitPrice * qty * nightsMultiplier).toFixed(2))
+}
+
+let isListenerBound = false
+
+export const useCart = () => {
+  // Single shared cart state across the entire app
+  const items = useState<CartItem[]>('samlot-unified-cart', () => [])
+  const isInitialized = useState<boolean>('samlot-unified-cart-init', () => false)
+
+  const writeToStorage = (list: CartItem[]) => {
+    if (!import.meta.client) return
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(list))
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  const readFromStorage = (): CartItem[] => {
+    if (!import.meta.client) return []
+    try {
+      const raw = localStorage.getItem(CART_STORAGE_KEY)
+      if (!raw) return []
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+
+  const initCart = () => {
+    if (!import.meta.client) return
+
+    if (!isInitialized.value) {
+      const saved = readFromStorage()
+      if (saved.length > 0) {
+        items.value = saved
+      } else if (items.value.length > 0) {
+        writeToStorage(items.value)
+      }
+      isInitialized.value = true
+    }
+
+    if (!isListenerBound) {
+      isListenerBound = true
+      window.addEventListener('storage', (event: StorageEvent) => {
+        if (event.key === CART_STORAGE_KEY) {
+          items.value = readFromStorage()
+        }
+      })
+    }
+  }
+
+  // Keep localStorage synced whenever cart changes on any route
+  if (import.meta.client) {
+    watch(
+      items,
+      (val) => {
+        if (isInitialized.value) {
+          writeToStorage(val)
+        }
+      },
+      { deep: true }
+    )
+  }
+
+  const stayItems = computed(() =>
+    items.value.filter((item) => item.itemType === 'stay')
+  )
+
+  const foodAndAddonItems = computed(() =>
+    items.value.filter((item) => item.itemType !== 'stay')
+  )
+
+  const itemCount = computed(() =>
+    items.value.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0)
+  )
+
+  const subtotal = computed(() =>
+    Number(
+      items.value
+        .reduce((sum, item) => sum + getCartItemTotal(item), 0)
+        .toFixed(2)
+    )
+  )
+
+  const addItem = (incoming: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
+    initCart()
+    const qtyToAdd = Math.max(1, Number(incoming.quantity) || 1)
+    const existingIndex = items.value.findIndex(
+      (i) =>
+        String(i.id) === String(incoming.id) &&
+        (i.checkIn || '') === (incoming.checkIn || '') &&
+        (i.checkOut || '') === (incoming.checkOut || '')
+    )
+
+    if (existingIndex > -1) {
+      const existing = items.value[existingIndex]!
+      existing.quantity = (Number(existing.quantity) || 1) + qtyToAdd
+      if (incoming.nights) existing.nights = incoming.nights
+      if (incoming.price !== undefined) existing.price = Number(incoming.price)
+    } else {
+      items.value.push({
+        ...incoming,
+        price: Number(incoming.price) || 0,
+        quantity: qtyToAdd,
+      })
+    }
+    writeToStorage(items.value)
+  }
+
+  const updateQty = (id: number | string, delta: number) => {
+    initCart()
+    const idx = items.value.findIndex((i) => String(i.id) === String(id))
+    if (idx === -1) return
+    const nextQty = (Number(items.value[idx]!.quantity) || 1) + delta
+    if (nextQty <= 0) {
+      items.value.splice(idx, 1)
+    } else {
+      items.value[idx]!.quantity = nextQty
+    }
+    writeToStorage(items.value)
+  }
+
+  const removeItem = (id: number | string) => {
+    initCart()
+    items.value = items.value.filter((i) => String(i.id) !== String(id))
+    writeToStorage(items.value)
+  }
+
+  const clearCart = () => {
+    items.value = []
+    writeToStorage([])
+  }
+
+  return {
+    items,
+    stayItems,
+    foodAndAddonItems,
+    itemCount,
+    subtotal,
+    initCart,
+    addItem,
+    updateQty,
+    removeItem,
+    clearCart,
+  }
+}

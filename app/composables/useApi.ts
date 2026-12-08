@@ -1,5 +1,5 @@
 // app/composables/useApi.ts
-import type { BookingPayload } from '~/types/booking'
+import type { Booking, BookingPayload } from '~/types/booking'
 import type { Room } from '~/types/room'
 import type { AsyncData, NuxtError, UseFetchOptions } from 'nuxt/app'
 import type { FarmFeature } from '~/types/farm'
@@ -12,6 +12,27 @@ export interface PaginatedResponse<T> {
   next: string | null
   previous: string | null
   results: T[]
+}
+
+export interface CustomerOrderRecord {
+  id: number | string
+  name?: string
+  guest_name?: string
+  phone?: string
+  email?: string
+  inquiry?: string
+  status?: string
+  total_amount?: number | string
+  items?: Array<{
+    id?: number | string
+    name: string
+    price: number | string
+    quantity: number
+    itemType?: string
+  }>
+  message?: string
+  created_at?: string
+  [key: string]: any
 }
 
 type ListOrPaginated<T> = T[] | PaginatedResponse<T>
@@ -70,10 +91,10 @@ export const useApi = () => {
 
   /* Payments */
   const getPayments = (params?: { status?: string; method?: string }) => {
-    const cleanParams: Record<string, string> = {}
-    if (params?.status && params.status !== 'all') cleanParams.status = params.status
-    if (params?.method && params.method !== 'all') cleanParams.method = params.method
-    return client('/payments/', { params: cleanParams })
+    const query: Record<string, string> = {}
+    if (params?.status && params.status !== 'all') query.status = params.status
+    if (params?.method && params.method !== 'all') query.method = params.method
+    return client('/payments/', { query })
   }
 
   const createPayment = (formData: FormData) => {
@@ -87,6 +108,37 @@ export const useApi = () => {
     return client(`/payments/${id}/verify/`, {
       method: 'POST',
       body: { status },
+    })
+  }
+
+  /* Inquiries & Customer Orders */
+  const submitContact = (payload: Record<string, any>) => {
+    return client('/cms/inquiries/', {
+      method: 'POST',
+      body: payload,
+    })
+  }
+
+  const getContacts = async (status?: string): Promise<CustomerOrderRecord[]> => {
+    const query: Record<string, string> = {}
+    if (status && status !== 'all') query.status = status
+    const res = await client<ListOrPaginated<CustomerOrderRecord>>('/cms/inquiries/', { query })
+    return unwrapList(res)
+  }
+
+  const getCartOrders = async (status?: string): Promise<CustomerOrderRecord[]> => {
+    const list = await getContacts(status)
+    return list.filter((row) => {
+      const inquiryText = String(row?.inquiry || '').toLowerCase()
+      const messageText = String(row?.message || '').toLowerCase()
+      return (
+        Array.isArray(row?.items) ||
+        row?.total_amount !== undefined ||
+        inquiryText.includes('order') ||
+        inquiryText.includes('cart') ||
+        messageText.includes('cart') ||
+        messageText.includes('order')
+      )
     })
   }
 
@@ -254,33 +306,26 @@ export const useApi = () => {
         method: 'POST',
       })
     },
-    getBookingPayment(bookingCode: string): Promise<Booking> {
-          return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`)
-        },
 
-        updateBookingPayment(
-          bookingCode: string,
-          payload: { payment_method?: string; payment_reference?: string }
-        ): Promise<Booking> {
-          return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`, {
-            method: 'POST',
-            body: payload,
-          })
-        },
-    /* Contact Inquiries */
-    async getContacts(status?: string) {
-      const query: Record<string, string> = {}
-      if (status && status !== 'all') query.status = status
-      const res = await client<ListOrPaginated<any>>('/cms/inquiries/', { query })
-      return unwrapList(res)
+    getBookingPayment(bookingCode: string): Promise<Booking> {
+      return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`)
     },
 
-    submitContact(payload: Record<string, any>) {
-      return client('/cms/inquiries/', {
+    updateBookingPayment(
+      bookingCode: string,
+      payload: { payment_method?: string; payment_reference?: string }
+    ): Promise<Booking> {
+      return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`, {
         method: 'POST',
         body: payload,
       })
     },
+
+    /* Contact Inquiries & Cart Orders */
+    getContacts,
+    getCartOrders,
+    submitContact,
+    createContactInquiry: submitContact,
 
     updateContactStatus(id: number, status: string) {
       return client(`/cms/inquiries/${id}/`, {

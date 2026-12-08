@@ -4,40 +4,31 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from '#app'
 
 const route = useRoute()
+const { itemCount: cartCount, initCart } = useCart()
 
 const isScrolled = ref(false)
 const menuOpen = ref(false)
-const moreOpen = ref(false)
-const staysMenuOpen = ref(false)
 
 const primaryLinks = [
   { path: '/gallery', label: 'The Moments' },
+  { path: '/rooms', label: 'Stays & Dining' },
   { path: '/experiences', label: 'Samlot Guide' },
   { path: '/contact', label: 'Location' },
 ]
 
-const staysDiningLinks = [
-  { path: '/rooms', label: 'Rooms & Villas' },
-  { path: '/restaurant', label: 'Restaurant & Dining' },
-  { path: '/farm', label: 'The Resort Farm' },
-  { path: '/offers', label: 'Special Offers' },
-  { path: '/events', label: 'Events' },
-
-]
-
-
-
 const allLinks = [
   { path: '/', label: 'Home' },
   { path: '/gallery', label: 'The Moments' },
-  ...staysDiningLinks.filter((item) => item.path !== '/gallery'),
+  { path: '/rooms', label: 'Rooms & Villas' },
+  { path: '/events', label: 'Events' },
+  { path: '/cart', label: 'Food Order Cart' },
   { path: '/experiences', label: 'Samlot Guide' },
   { path: '/contact', label: 'Location' },
   { path: '/blog', label: 'Blog' },
   { path: '/about-us', label: 'About Us' },
 ]
 
-const lightTopRoutes = new Set(['/farm'])
+const lightTopRoutes = new Set(['/farm', '/cart'])
 
 const hasSolidHeader = computed(
   () => isScrolled.value || lightTopRoutes.has(route.path)
@@ -47,12 +38,6 @@ const isLinkActive = (path: string) => {
   if (path === '/') return route.path === '/'
   return route.path === path || route.path.startsWith(`${path}/`)
 }
-
-const isStaysDiningActive = computed(() =>
-  staysDiningLinks.some((link) => isLinkActive(link.path))
-)
-
-
 
 const handleScroll = () => {
   if (!import.meta.client) return
@@ -67,10 +52,8 @@ const handleResize = () => {
 }
 
 const handleKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') {
-    if (menuOpen.value) closeMenu()
-    if (moreOpen.value) moreOpen.value = false
-    if (staysMenuOpen.value) staysMenuOpen.value = false
+  if (event.key === 'Escape' && menuOpen.value) {
+    closeMenu()
   }
 }
 
@@ -83,8 +66,6 @@ const toggleMenu = () => {
 
 const closeMenu = () => {
   menuOpen.value = false
-  moreOpen.value = false
-  staysMenuOpen.value = false
   if (import.meta.client) {
     document.body.style.overflow = ''
   }
@@ -94,6 +75,7 @@ watch(() => route.path, closeMenu)
 
 onMounted(() => {
   handleScroll()
+  initCart()
   window.addEventListener('scroll', handleScroll, { passive: true })
   window.addEventListener('resize', handleResize, { passive: true })
   window.addEventListener('keydown', handleKeydown)
@@ -124,77 +106,8 @@ onBeforeUnmount(() => {
       <!-- Desktop Left Navigation -->
       <nav aria-label="Primary Navigation" class="hidden lg:flex">
         <ul class="flex items-center gap-5 xl:gap-7">
-          <li>
-            <NuxtLink
-              to="/gallery"
-              class="relative whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white/95 transition-all duration-300 hover:text-[#D4AF37]"
-              :class="{ 'text-[#D4AF37]': isLinkActive('/gallery') }"
-              @click="closeMenu"
-            >
-              The Moments
-              <span
-                v-if="isLinkActive('/gallery')"
-                class="absolute bottom-0 left-0 h-[2px] w-full bg-[#D4AF37]"
-              />
-            </NuxtLink>
-          </li>
-
-          <!-- Stays & Dining Dropdown -->
           <li
-            class="relative"
-            @mouseenter="staysMenuOpen = true"
-            @mouseleave="staysMenuOpen = false"
-          >
-            <button
-              type="button"
-              :aria-expanded="staysMenuOpen"
-              @click="staysMenuOpen = !staysMenuOpen"
-              class="relative inline-flex items-center gap-1 whitespace-nowrap pb-1 font-['Cinzel'] text-xs xl:text-sm tracking-wide text-white/95 transition-all duration-300 hover:text-[#D4AF37] cursor-pointer"
-              :class="{ 'text-[#D4AF37]': isStaysDiningActive }"
-            >
-              <span>Stays &amp; Dining</span>
-              <svg
-                :class="['h-3.5 w-3.5 transition-transform duration-200', staysMenuOpen ? 'rotate-180' : '']"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-              <span
-                v-if="isStaysDiningActive"
-                class="absolute bottom-0 left-0 h-[2px] w-full bg-[#D4AF37]"
-              />
-            </button>
-
-            <transition name="fade">
-              <div
-                v-if="staysMenuOpen"
-                class="absolute left-0 top-full pt-3 z-[1010] w-52"
-              >
-                <ul class="rounded-2xl border border-white/15 bg-[#0B1B20]/95 py-2 shadow-2xl backdrop-blur-md">
-                  <li v-for="sub in staysDiningLinks" :key="sub.path">
-                    <NuxtLink
-                      :to="sub.path"
-                      @click="closeMenu"
-                      :class="[
-                        'block px-4 py-2.5 font-[\'Cinzel\'] text-xs tracking-wide transition-colors',
-                        isLinkActive(sub.path)
-                          ? 'bg-white/10 text-[#D4AF37] font-semibold'
-                          : 'text-white/90 hover:bg-white/5 hover:text-[#D4AF37]'
-                      ]"
-                    >
-                      {{ sub.label }}
-                    </NuxtLink>
-                  </li>
-                </ul>
-              </div>
-            </transition>
-          </li>
-
-          <li
-            v-for="link in primaryLinks.slice(1)"
+            v-for="link in primaryLinks"
             :key="link.path"
           >
             <NuxtLink
@@ -210,8 +123,6 @@ onBeforeUnmount(() => {
               />
             </NuxtLink>
           </li>
-
-    
         </ul>
       </nav>
 
@@ -220,7 +131,7 @@ onBeforeUnmount(() => {
         to="/"
         aria-label="Samlot Diamond Resort Home"
         @click="closeMenu"
-        class="group flex cursor-pointer flex-col items-center justify-center lg:justify-center focus:outline-none"
+        class="group flex cursor-pointer flex-col items-center justify-center focus:outline-none"
       >
         <div
           :class="[
@@ -247,7 +158,7 @@ onBeforeUnmount(() => {
       </NuxtLink>
 
       <!-- Right Actions -->
-      <div class="flex items-center justify-end gap-3 sm:gap-5 xl:gap-6">
+      <div class="flex items-center justify-end gap-3 sm:gap-4 xl:gap-5">
         <!-- Reservation Contact -->
         <div class="hidden 2xl:block text-right">
           <p class="font-['Inter'] text-[10px] uppercase tracking-widest text-white/65">
@@ -261,10 +172,45 @@ onBeforeUnmount(() => {
           </a>
         </div>
 
+        <!-- Food Order Cart Icon -->
+        <NuxtLink
+          to="/cart"
+          aria-label="Food Order Cart"
+          title="Food Order Cart"
+          @click="closeMenu"
+          :class="[
+            'relative inline-flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-300 hover:scale-105',
+            isLinkActive('/cart')
+              ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#D4AF37]'
+              : 'border-white/20 bg-white/5 text-white hover:border-[#D4AF37] hover:text-[#D4AF37]'
+          ]"
+        >
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="8" cy="21" r="1" />
+            <circle cx="19" cy="21" r="1" />
+            <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+          </svg>
+          <span
+            v-if="cartCount > 0"
+            class="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1 text-[10px] font-bold text-[#0B1B20] shadow"
+          >
+            {{ cartCount }}
+          </span>
+        </NuxtLink>
+
         <!-- CTA Book & Pay Button -->
         <NuxtLink
           to="/booking"
-          class="hidden lg:inline-flex items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#B89248] via-[#F0D98A] to-[#C5A45A] px-5 py-2.5 xl:px-6 xl:py-3 font-['Inter'] text-xs xl:text-sm font-semibold text-[#49351C] shadow-md transition-all duration-300 hover:scale-105 hover:brightness-105">
+          class="hidden lg:inline-flex items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#B89248] via-[#F0D98A] to-[#C5A45A] px-5 py-2.5 xl:px-6 xl:py-3 font-['Inter'] text-xs xl:text-sm font-semibold text-[#49351C] shadow-md transition-all duration-300 hover:scale-105 hover:brightness-105"
+        >
           Book &amp; Pay
         </NuxtLink>
 
@@ -320,6 +266,12 @@ onBeforeUnmount(() => {
             @click="closeMenu"
           >
             {{ link.label }}
+            <span
+              v-if="link.path === '/cart' && cartCount > 0"
+              class="ml-1.5 inline-flex items-center justify-center rounded-full bg-[#D4AF37] px-2 py-0.5 text-xs font-bold text-[#0B1B20]"
+            >
+              {{ cartCount }}
+            </span>
           </NuxtLink>
 
           <NuxtLink

@@ -1,4 +1,20 @@
+<!-- app/pages/rooms/index.vue -->
+<script setup lang="ts">
+useHead({
+  title: 'Stays, Dining & Offers | Samlot Diamond Resort',
+})
+
+const { initCart } = useCart()
+
+onMounted(() => {
+  initCart()
+})
+</script>
 
 <template>
-  <RoomTest />
+  <div class="w-full overflow-x-clip bg-[#FAF9F6] text-neutral-900">
+    <RestaurantPage />
+    <RoomTest />
+    <OffersPage />
+  </div>
 </template>

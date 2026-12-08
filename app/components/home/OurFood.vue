@@ -48,8 +48,8 @@ const mobileItems = computed(() =>
 </script>
 
 <template>
-  <section class="bg-[#F8F7F4] py-16 md:py-24">
-    <div class="mx-auto mb-10 md:mb-16 max-w-7xl px-4 sm:px-6 text-center">
+  <section class="bg-[#F8F7F4] py-16 md:py-24 font-['Inter',sans-serif]">
+    <div class="mx-auto mb-10 md:mb-16 max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
       <p class="mb-2 md:mb-3 font-['Cinzel'] text-xs sm:text-sm uppercase tracking-[4px] md:tracking-[6px] text-[#D4AF37]">
         Gallery
       </p>
@@ -62,12 +62,12 @@ const mobileItems = computed(() =>
     </div>
 
     <ClientOnly>
-      <div v-if="pending" class="mx-auto max-w-7xl px-4 sm:px-6">
+      <div v-if="pending" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="h-[400px] lg:h-[600px] w-full animate-pulse rounded-2xl bg-neutral-200" />
       </div>
 
       <div v-else-if="foodItems.length">
-        <div class="hidden lg:flex h-[600px] xl:h-[750px] w-full bg-[#11211b]">
+        <div class="hidden lg:flex h-[600px] xl:h-[720px] w-full bg-[#11211b]">
           <div
             v-for="item in foodItems"
             :key="item.id"
@@ -110,7 +110,7 @@ const mobileItems = computed(() =>
             <button
               type="button"
               @click="showAllMobile = true"
-              class="inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-6 py-3 text-sm font-bold text-neutral-800 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 active:scale-95"
+              class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 bg-white px-6 py-3 text-sm font-bold text-neutral-800 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 active:scale-95"
             >
               More to explore
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
@@ -126,7 +126,7 @@ const mobileItems = computed(() =>
       </p>
 
       <template #fallback>
-        <div class="mx-auto max-w-7xl px-4 sm:px-6">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div class="h-[400px] lg:h-[600px] w-full animate-pulse rounded-2xl bg-neutral-200" />
         </div>
       </template>

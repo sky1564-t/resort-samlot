@@ -1,5 +1,0 @@
-
-
-<template>
-  <RestaurantPage />
-</template>

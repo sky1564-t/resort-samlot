@@ -6,7 +6,11 @@ import type { Room } from '~/types/room'
 definePageMeta({
   layout: 'admin',
   middleware: ['admin-auth'],
-  title: 'Bookings & Reservations'
+  title: 'Bookings & Reservations',
+})
+
+useHead({
+  title: 'Bookings & Reservations | Samlot Diamond Admin',
 })
 
 const {
@@ -15,7 +19,7 @@ const {
   createBooking,
   checkAvailability,
   checkInBooking,
-  checkOutBooking
+  checkOutBooking,
 } = useApi()
 
 const { data: bookings, pending, error, refresh } = await useAsyncData<Booking[]>(
@@ -43,7 +47,7 @@ const statusTabs = [
   { key: 'confirmed', label: 'Confirmed' },
   { key: 'checked_in', label: 'Checked In' },
   { key: 'checked_out', label: 'Checked Out' },
-  { key: 'cancelled', label: 'Cancelled' }
+  { key: 'cancelled', label: 'Cancelled' },
 ]
 
 const getGuestFullName = (b: Booking) => {
@@ -66,7 +70,7 @@ const filteredBookings = computed(() => {
       getGuestFullName(b),
       getRoomLabel(b),
       b.email,
-      b.phone
+      b.phone,
     ]
       .filter(Boolean)
       .join(' ')
@@ -79,12 +83,12 @@ const filteredBookings = computed(() => {
 const statusBadge = (status: string) => {
   const map: Record<string, string> = {
     pending: 'bg-amber-100 text-amber-800',
-    confirmed: 'bg-blue-100 text-blue-800',
-    checked_in: 'bg-emerald-100 text-emerald-800',
-    checked_out: 'bg-slate-100 text-slate-700',
-    cancelled: 'bg-red-100 text-red-700'
+    confirmed: 'bg-sky-100 text-sky-800',
+    checked_in: 'bg-emerald-900/10 text-[#17362D]',
+    checked_out: 'bg-neutral-100 text-neutral-700',
+    cancelled: 'bg-red-100 text-red-700',
   }
-  return map[status] || 'bg-slate-100 text-slate-700'
+  return map[status] || 'bg-neutral-100 text-neutral-700'
 }
 
 const handleCheckIn = async (booking: Booking) => {
@@ -132,7 +136,7 @@ const newBooking = reactive({
   email: '',
   phone: '',
   nationality: '',
-  notes: ''
+  notes: '',
 })
 
 watch(
@@ -233,7 +237,7 @@ const handleCreateBooking = async () => {
       email: newBooking.email.trim(),
       phone: newBooking.phone.trim(),
       nationality: newBooking.nationality.trim(),
-      notes: newBooking.notes.trim()
+      notes: newBooking.notes.trim(),
     }
     await createBooking(payload)
     showCreateModal.value = false
@@ -248,214 +252,251 @@ const handleCreateBooking = async () => {
     creating.value = false
   }
 }
+
+const inputClass =
+  'w-full rounded-xl border border-neutral-200/90 bg-[#FAF9F6] px-4 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#17362D] focus:bg-white focus:ring-2 focus:ring-[#17362D]/15'
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h2 class="font-serif text-2xl font-bold text-[#1D3527]">
-          Bookings & Reservations
-        </h2>
-        <p class="text-sm text-slate-500">
-          Manage guest reservations, check-ins, check-outs, and walk-in bookings.
-        </p>
-      </div>
+  <div class="min-h-screen bg-[#F7F5F0] px-4 py-8 sm:px-6 lg:px-8 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
+    <div class="mx-auto max-w-7xl space-y-6">
+      <!-- Header -->
+      <header class="flex flex-col gap-4 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-xs sm:flex-row sm:items-end sm:justify-between sm:p-8">
+        <div>
+          <div class="mb-1.5 flex items-center gap-2.5">
+            <span class="h-px w-7 bg-[#C8A45D]" />
+            <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.28em] text-[#9E7C38]">
+              Samlot Diamond Resort Admin
+            </p>
+          </div>
+          <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D] sm:text-3xl">
+            Bookings &amp; Reservations
+          </h2>
+          <p class="mt-1 text-xs text-neutral-500">
+            Manage guest reservations, check-ins, check-outs, and walk-in bookings.
+          </p>
+        </div>
 
-      <div class="flex items-center gap-2">
-        <button
-          @click="refresh()"
-          class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Refresh
-        </button>
-        <button
-          @click="openCreateModal"
-          class="rounded-lg bg-[#1D3527] px-5 py-2 text-sm font-semibold text-[#D4AF37] hover:bg-[#2b4e38]"
-        >
-          + New Booking
-        </button>
-      </div>
-    </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            @click="refresh()"
+            class="cursor-pointer rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#17362D] transition hover:border-[#17362D] hover:bg-white"
+          >
+            Refresh
+          </button>
+          <button
+            type="button"
+            @click="openCreateModal"
+            class="cursor-pointer rounded-full bg-[#17362D] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shadow-sm transition hover:bg-[#1f473b]"
+          >
+            + New Booking
+          </button>
+        </div>
+      </header>
 
-    <!-- Error Banner -->
-    <div v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-      Failed to load bookings from <code>/bookings/</code>.
-    </div>
-
-    <!-- Filter Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="tab in statusTabs"
-          :key="tab.key"
-          @click="activeStatus = tab.key"
-          :class="[
-            'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
-            activeStatus === tab.key
-              ? 'bg-[#1D3527] text-white'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-          ]"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
-
-      <input
-        v-model="searchQuery"
-        type="text"
-        placeholder="Search code, guest, room, phone..."
-        class="w-full sm:w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D3527] focus:outline-none"
+      <!-- Error Banner -->
+      <div
+        v-if="error"
+        class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
       >
-    </div>
+        Failed to load bookings from <code class="font-mono text-xs">/bookings/</code>.
+      </div>
 
-    <!-- Bookings Table -->
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-slate-200 bg-slate-50 text-slate-600">
-            <tr>
-              <th class="px-5 py-3 font-medium">Code</th>
-              <th class="px-5 py-3 font-medium">Guest</th>
-              <th class="px-5 py-3 font-medium">Room</th>
-              <th class="px-5 py-3 font-medium">Dates</th>
-              <th class="px-5 py-3 font-medium">Guests</th>
-              <th class="px-5 py-3 font-medium">Total</th>
-              <th class="px-5 py-3 font-medium">Status</th>
-              <th class="px-5 py-3 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-if="pending">
-              <td colspan="8" class="px-5 py-8 text-center text-slate-400">
-                Loading bookings...
-              </td>
-            </tr>
+      <!-- Filter Bar -->
+      <div class="flex flex-col gap-4 rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs md:flex-row md:items-center md:justify-between">
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="tab in statusTabs"
+            :key="tab.key"
+            type="button"
+            @click="activeStatus = tab.key"
+            :class="[
+              'cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider transition',
+              activeStatus === tab.key
+                ? 'bg-[#17362D] text-[#D4AF37] shadow-xs'
+                : 'bg-[#FAF9F6] text-neutral-600 hover:text-[#17362D]',
+            ]"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
 
-            <tr v-else-if="!filteredBookings.length">
-              <td colspan="8" class="px-5 py-8 text-center text-slate-400">
-                No bookings match your filter.
-              </td>
-            </tr>
+        <div class="w-full md:w-72">
+          <input
+            v-model="searchQuery"
+            type="search"
+            placeholder="Search code, guest, room, phone..."
+            :class="inputClass"
+          >
+        </div>
+      </div>
 
-            <tr v-for="b in filteredBookings" :key="b.id" class="hover:bg-slate-50">
-              <td class="px-5 py-3 font-mono text-xs font-semibold text-slate-700">
-                {{ b.booking_code }}
-              </td>
-              <td class="px-5 py-3">
-                <p class="font-medium text-slate-900">{{ getGuestFullName(b) }}</p>
-                <p class="text-xs text-slate-500">{{ b.phone || b.email }}</p>
-              </td>
-              <td class="px-5 py-3 text-slate-700">{{ getRoomLabel(b) }}</td>
-              <td class="px-5 py-3 text-xs text-slate-600">
-                <div>In: {{ b.check_in }}</div>
-                <div>Out: {{ b.check_out }}</div>
-              </td>
-              <td class="px-5 py-3 text-xs text-slate-600">
-                {{ b.adults }}A / {{ b.children }}C
-              </td>
-              <td class="px-5 py-3 font-semibold text-slate-900">
-                ${{ Number(b.total_amount || 0).toLocaleString() }}
-              </td>
-              <td class="px-5 py-3">
-                <span :class="['rounded-full px-2.5 py-1 text-xs font-medium capitalize', statusBadge(b.status)]">
-                  {{ b.status.replace('_', ' ') }}
-                </span>
-              </td>
-              <td class="px-5 py-3 text-right">
-                <div class="flex items-center justify-end gap-2">
-                  <button
-                    v-if="b.status === 'pending' || b.status === 'confirmed'"
-                    @click="handleCheckIn(b)"
-                    :disabled="actionLoadingId === b.id"
-                    class="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-                  >
-                    Check In
-                  </button>
-                  <button
-                    v-if="b.status === 'checked_in'"
-                    @click="handleCheckOut(b)"
-                    :disabled="actionLoadingId === b.id"
-                    class="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-600 disabled:opacity-50"
-                  >
-                    Check Out
-                  </button>
-                  <button
-                    @click="selectedBooking = b"
-                    class="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    Details
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- Bookings Table -->
+      <div class="overflow-hidden rounded-[2rem] border border-[#17362D]/10 bg-white shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-neutral-200/80 bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              <tr>
+                <th class="px-6 py-3.5">Code</th>
+                <th class="px-6 py-3.5">Guest</th>
+                <th class="px-6 py-3.5">Room</th>
+                <th class="px-6 py-3.5">Dates</th>
+                <th class="px-6 py-3.5">Guests</th>
+                <th class="px-6 py-3.5">Total</th>
+                <th class="px-6 py-3.5">Status</th>
+                <th class="px-6 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-100">
+              <tr v-if="pending">
+                <td colspan="8" class="px-6 py-10 text-center text-neutral-400">
+                  Loading bookings...
+                </td>
+              </tr>
+
+              <tr v-else-if="!filteredBookings.length">
+                <td colspan="8" class="px-6 py-10 text-center text-neutral-400">
+                  No bookings match your filter.
+                </td>
+              </tr>
+
+              <tr
+                v-for="b in filteredBookings"
+                :key="b.id"
+                class="transition hover:bg-[#FAF9F6]/70"
+              >
+                <td class="px-6 py-3.5 font-mono text-xs font-semibold text-[#17362D]">
+                  {{ b.booking_code }}
+                </td>
+                <td class="px-6 py-3.5">
+                  <p class="font-medium text-neutral-900">{{ getGuestFullName(b) }}</p>
+                  <p class="text-xs text-neutral-500">{{ b.phone || b.email }}</p>
+                </td>
+                <td class="px-6 py-3.5 text-neutral-700">{{ getRoomLabel(b) }}</td>
+                <td class="px-6 py-3.5 text-xs text-neutral-600">
+                  <div>In: {{ b.check_in }}</div>
+                  <div>Out: {{ b.check_out }}</div>
+                </td>
+                <td class="px-6 py-3.5 text-xs text-neutral-600">
+                  {{ b.adults }}A / {{ b.children }}C
+                </td>
+                <td class="px-6 py-3.5 font-semibold text-[#C8A45D]">
+                  ${{ Number(b.total_amount || 0).toLocaleString() }}
+                </td>
+                <td class="px-6 py-3.5">
+                  <span :class="['inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize', statusBadge(b.status)]">
+                    {{ b.status.replace('_', ' ') }}
+                  </span>
+                </td>
+                <td class="px-6 py-3.5 text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <button
+                      v-if="b.status === 'pending' || b.status === 'confirmed'"
+                      type="button"
+                      @click="handleCheckIn(b)"
+                      :disabled="actionLoadingId === b.id"
+                      class="cursor-pointer rounded-full bg-[#17362D] px-3 py-1 text-xs font-semibold text-[#D4AF37] transition hover:bg-[#1f473b] disabled:opacity-50"
+                    >
+                      Check In
+                    </button>
+                    <button
+                      v-if="b.status === 'checked_in'"
+                      type="button"
+                      @click="handleCheckOut(b)"
+                      :disabled="actionLoadingId === b.id"
+                      class="cursor-pointer rounded-full bg-[#D4AF37] px-3 py-1 text-xs font-semibold text-[#17362D] transition hover:bg-[#c89c2b] disabled:opacity-50"
+                    >
+                      Check Out
+                    </button>
+                    <button
+                      type="button"
+                      @click="selectedBooking = b"
+                      class="cursor-pointer rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-3 py-1 text-xs font-semibold text-[#17362D] transition hover:border-[#17362D] hover:bg-white"
+                    >
+                      Details
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
     <!-- Booking Details Modal -->
     <div
       v-if="selectedBooking"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      @click.self="selectedBooking = null"
     >
-      <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-        <div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+      <div class="w-full max-w-lg rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-2xl">
+        <div class="mb-5 flex items-center justify-between border-b border-neutral-100 pb-4">
           <div>
-            <h3 class="font-serif text-xl font-bold text-[#1D3527]">
+            <p class="font-['Cinzel'] text-[10px] font-semibold uppercase tracking-[0.25em] text-[#9E7C38]">
+              Reservation Record
+            </p>
+            <h3 class="mt-0.5 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
               Booking {{ selectedBooking.booking_code }}
             </h3>
-            <p class="text-xs text-slate-500">Created {{ selectedBooking.created_at || '-' }}</p>
+            <p class="text-xs text-neutral-500">Created {{ selectedBooking.created_at || '-' }}</p>
           </div>
-          <button @click="selectedBooking = null" class="text-slate-400 hover:text-slate-700">✕</button>
+          <button
+            type="button"
+            @click="selectedBooking = null"
+            class="cursor-pointer text-lg leading-none text-neutral-400 hover:text-[#17362D]"
+          >
+            ✕
+          </button>
         </div>
 
         <div class="space-y-3 text-sm">
           <div class="flex justify-between">
-            <span class="text-slate-500">Guest</span>
-            <span class="font-medium text-slate-900">{{ getGuestFullName(selectedBooking) }}</span>
+            <span class="text-neutral-500">Guest</span>
+            <span class="font-medium text-neutral-900">{{ getGuestFullName(selectedBooking) }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">Email</span>
+            <span class="text-neutral-500">Email</span>
             <span>{{ selectedBooking.email || '-' }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">Phone</span>
+            <span class="text-neutral-500">Phone</span>
             <span>{{ selectedBooking.phone || '-' }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">Nationality</span>
+            <span class="text-neutral-500">Nationality</span>
             <span>{{ selectedBooking.nationality || '-' }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">Room</span>
+            <span class="text-neutral-500">Room</span>
             <span class="font-medium">{{ getRoomLabel(selectedBooking) }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">Stay</span>
+            <span class="text-neutral-500">Stay</span>
             <span>{{ selectedBooking.check_in }} → {{ selectedBooking.check_out }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">Guests</span>
+            <span class="text-neutral-500">Guests</span>
             <span>{{ selectedBooking.adults }} Adults, {{ selectedBooking.children }} Children</span>
           </div>
-          <div class="flex justify-between border-t border-slate-100 pt-3">
-            <span class="font-medium text-slate-700">Total Amount</span>
-            <span class="text-lg font-bold text-[#1D3527]">
+          <div class="flex justify-between border-t border-neutral-100 pt-3">
+            <span class="font-medium text-neutral-700">Total Amount</span>
+            <span class="font-['Cinzel'] text-lg font-bold text-[#C8A45D]">
               ${{ Number(selectedBooking.total_amount || 0).toLocaleString() }}
             </span>
           </div>
-          <div v-if="selectedBooking.notes" class="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-            <p class="mb-1 font-semibold text-slate-700">Special Request:</p>
+          <div v-if="selectedBooking.notes" class="rounded-xl bg-[#FAF9F6] p-3.5 text-xs text-neutral-600">
+            <p class="mb-1 font-semibold text-[#17362D]">Special Request:</p>
             <p>{{ selectedBooking.notes }}</p>
           </div>
         </div>
 
         <div class="mt-6 flex justify-end">
           <button
+            type="button"
             @click="selectedBooking = null"
-            class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            class="cursor-pointer rounded-full bg-[#17362D] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] transition hover:bg-[#1f473b]"
           >
             Close
           </button>
@@ -466,28 +507,42 @@ const handleCreateBooking = async () => {
     <!-- New Booking Modal -->
     <div
       v-if="showCreateModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      @click.self="showCreateModal = false"
     >
-      <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-        <div class="mb-5 flex items-center justify-between">
-          <h3 class="font-serif text-xl font-bold text-[#1D3527]">
-            New Walk-in / Phone Booking
-          </h3>
-          <button @click="showCreateModal = false" class="text-slate-400 hover:text-slate-700">✕</button>
+      <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-2xl">
+        <div class="mb-5 flex items-center justify-between border-b border-neutral-100 pb-4">
+          <div>
+            <p class="font-['Cinzel'] text-[10px] font-semibold uppercase tracking-[0.25em] text-[#9E7C38]">
+              Front Desk
+            </p>
+            <h3 class="mt-0.5 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
+              New Walk-in / Phone Booking
+            </h3>
+          </div>
+          <button
+            type="button"
+            @click="showCreateModal = false"
+            class="cursor-pointer text-lg leading-none text-neutral-400 hover:text-[#17362D]"
+          >
+            ✕
+          </button>
         </div>
 
-        <div v-if="formError" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div v-if="formError" class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {{ formError }}
         </div>
 
         <form @submit.prevent="handleCreateBooking" class="space-y-4">
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="sm:col-span-2">
-              <label class="mb-1 block text-xs font-medium text-slate-700">Room / Villa</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Room / Villa
+              </label>
               <select
                 v-model.number="newBooking.accommodation_type_id"
                 required
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D3527] focus:outline-none"
+                :class="inputClass"
               >
                 <option v-for="r in rooms" :key="r.id" :value="r.id">
                   {{ r.name }}
@@ -496,7 +551,9 @@ const handleCreateBooking = async () => {
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Check In</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Check In
+              </label>
               <ResortDatePicker
                 v-model="newBooking.check_in"
                 placeholder="Select check-in"
@@ -505,7 +562,9 @@ const handleCreateBooking = async () => {
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Check Out</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Check Out
+              </label>
               <ResortDatePicker
                 v-model="newBooking.check_out"
                 placeholder="Select check-out"
@@ -518,93 +577,109 @@ const handleCreateBooking = async () => {
             <div
               v-if="availabilityMessage"
               :class="[
-                'sm:col-span-2 rounded-lg px-3 py-2 text-xs font-medium',
+                'sm:col-span-2 rounded-xl px-4 py-2.5 text-xs font-medium',
                 isAvailable === true
-                  ? 'bg-emerald-50 text-emerald-800'
+                  ? 'bg-emerald-50 text-[#17362D] border border-emerald-200'
                   : isAvailable === false
-                    ? 'bg-red-50 text-red-700'
-                    : 'bg-slate-100 text-slate-600'
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : 'bg-[#FAF9F6] text-neutral-600',
               ]"
             >
               {{ availabilityMessage }}
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Adults</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Adults
+              </label>
               <input
                 v-model.number="newBooking.adults"
                 type="number"
                 min="1"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Children</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Children
+              </label>
               <input
                 v-model.number="newBooking.children"
                 type="number"
                 min="0"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">First Name</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                First Name
+              </label>
               <input
                 v-model="newBooking.first_name"
                 type="text"
                 required
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Last Name</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Last Name
+              </label>
               <input
                 v-model="newBooking.last_name"
                 type="text"
                 required
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Email</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Email
+              </label>
               <input
                 v-model="newBooking.email"
                 type="email"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div>
-              <label class="mb-1 block text-xs font-medium text-slate-700">Phone</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Phone
+              </label>
               <input
                 v-model="newBooking.phone"
                 type="text"
                 required
                 placeholder="+855"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div class="sm:col-span-2">
-              <label class="mb-1 block text-xs font-medium text-slate-700">Nationality</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Nationality
+              </label>
               <input
                 v-model="newBooking.nationality"
                 type="text"
                 placeholder="e.g. Cambodian"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="inputClass"
               >
             </div>
 
             <div class="sm:col-span-2">
-              <label class="mb-1 block text-xs font-medium text-slate-700">Special Request</label>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                Special Request
+              </label>
               <textarea
                 v-model="newBooking.notes"
                 rows="3"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                :class="[inputClass, 'resize-none']"
               />
             </div>
           </div>
@@ -613,14 +688,14 @@ const handleCreateBooking = async () => {
             <button
               type="button"
               @click="showCreateModal = false"
-              class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              class="cursor-pointer rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#17362D] transition hover:bg-white"
             >
               Cancel
             </button>
             <button
               type="submit"
               :disabled="creating || isAvailable === false"
-              class="rounded-lg bg-[#1D3527] px-5 py-2 text-sm font-semibold text-[#D4AF37] hover:bg-[#2b4e38] disabled:opacity-50"
+              class="cursor-pointer rounded-full bg-[#17362D] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shadow-sm transition hover:bg-[#1f473b] disabled:opacity-50"
             >
               {{ creating ? 'Creating...' : 'Create Booking' }}
             </button>

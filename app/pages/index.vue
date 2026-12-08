@@ -1,20 +1,22 @@
 <!-- app/pages/index.vue -->
 <script setup lang="ts">
-import OurFood from '~/components/home/OurFood.vue';
-
 useHead({
   title: 'Samlot Diamond Resort | Luxury Mountain Retreat in Battambang',
+})
+
+const { initCart } = useCart()
+
+onMounted(() => {
+  initCart()
 })
 </script>
 
 <template>
-  <div>
-    
+  <div class="w-full overflow-x-clip bg-[#0B1B20] text-white">
     <HomeHeroSection />
-    
-
     <HomeResortView />
     <HomeOurFood />
-    
+    <HomeRoomSection
+    <FarmPage />
   </div>
 </template>

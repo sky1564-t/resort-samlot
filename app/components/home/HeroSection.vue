@@ -18,7 +18,6 @@ const { data: hero } = await useAsyncData<HeroSection | null>(
   { default: () => null }
 )
 
-// Date helpers
 const toIso = (date: Date) => {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
@@ -44,16 +43,13 @@ const todayDate = new Date()
 todayDate.setHours(0, 0, 0, 0)
 const todayIso = toIso(todayDate)
 
-// Booking state
 const checkIn = ref('')
 const checkOut = ref('')
 const guests = ref(2)
 
-// Popover state
 const activePopover = ref<'checkIn' | 'checkOut' | 'guests' | null>(null)
 const bookingBarRef = ref<HTMLElement | null>(null)
 
-// Calendar month navigation
 const viewYear = ref(todayDate.getFullYear())
 const viewMonth = ref(todayDate.getMonth())
 
@@ -188,11 +184,13 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 onMounted(() => {
+  if (!import.meta.client) return
   document.addEventListener('click', handleClickOutside)
   document.addEventListener('keydown', handleKeydown)
 })
 
 onBeforeUnmount(() => {
+  if (!import.meta.client) return
   document.removeEventListener('click', handleClickOutside)
   document.removeEventListener('keydown', handleKeydown)
 })
@@ -200,43 +198,36 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="relative w-full h-[85vh] md:h-[92vh] lg:h-screen bg-[#0F1E22] font-['Inter',sans-serif]"
+    class="relative min-h-[560px] h-[85vh] md:h-[92vh] lg:h-screen w-full bg-[#0F1E22] font-['Inter',sans-serif]"
   >
-    <!-- Background Image Wrapper (clips only image zoom, not popovers) -->
+    <!-- Background Image Wrapper -->
     <div class="absolute inset-0 overflow-hidden bg-black">
       <img
         :src="hero?.background_image || '/picture/h1.jpeg'"
         :alt="hero?.title || 'Samlot Diamond Resort'"
         class="block h-full w-full object-cover animate-[imageFadeIn_1.5s_ease-out_forwards]"
       >
-      <!-- Atmospheric Mountain Gradient Overlay -->
       <div
         class="absolute inset-0 bg-gradient-to-b from-[#0C1D24]/55 via-black/25 to-black/60"
       />
     </div>
 
     <!-- Centerpiece Title & Subtitle -->
-    <div
-      class="relative z-10 flex h-full items-center justify-center pb-28 sm:pb-24"
-    >
-      <div
-        class="text-fade-up mx-auto max-w-5xl px-6 text-center text-white"
-      >
+    <div class="relative z-10 flex h-full items-center justify-center pb-36 sm:pb-28">
+      <div class="text-fade-up mx-auto max-w-5xl px-4 sm:px-6 text-center text-white">
         <p
           v-if="hero?.eyebrow"
-          class="mb-4 font-['Cinzel'] text-xs uppercase tracking-[6px] text-[#D4AF37] md:text-sm"
+          class="mb-3 sm:mb-4 font-['Cinzel'] text-xs uppercase tracking-[5px] sm:tracking-[6px] text-[#D4AF37] md:text-sm"
         >
           {{ hero.eyebrow }}
         </p>
 
-        <!-- Main Display Title -->
         <h1
-          class="mb-4 font-['Cinzel'] text-[38px] font-medium tracking-tight text-white drop-shadow-sm sm:text-[56px] md:text-[72px] lg:text-[84px] leading-[1.08]"
+          class="mb-3 sm:mb-4 font-['Cinzel'] text-[36px] font-medium tracking-tight text-white drop-shadow-sm sm:text-[56px] md:text-[72px] lg:text-[84px] leading-[1.08]"
         >
           {{ hero?.title || 'Samlot Diamond Resort' }}
         </h1>
 
-        <!-- Subtitle -->
         <p
           class="mx-auto max-w-2xl font-['Inter'] text-sm tracking-wide text-white/90 sm:text-base md:text-lg"
         >
@@ -248,17 +239,16 @@ onBeforeUnmount(() => {
     <!-- Bottom Frosted Glass Pill Booking Bar -->
     <div
       ref="bookingBarRef"
-      class="text-fade-up absolute inset-x-0 bottom-7 sm:bottom-10 z-30 px-4 sm:px-6"
+      class="text-fade-up absolute inset-x-0 bottom-5 sm:bottom-8 md:bottom-10 z-30 px-4 sm:px-6"
     >
       <div class="relative mx-auto max-w-4xl">
-        <!-- Custom Calendar Popover (opens upward) -->
+        <!-- Calendar Popover -->
         <transition name="popover">
           <div
             v-if="activePopover === 'checkIn' || activePopover === 'checkOut'"
-            class="absolute bottom-full left-0 mb-3 w-full sm:w-[340px] rounded-3xl border border-white/15 bg-[#0B1B20]/95 p-5 text-white shadow-2xl backdrop-blur-xl"
+            class="absolute bottom-full left-0 mb-3 w-full sm:w-[340px] rounded-3xl border border-white/15 bg-[#0B1B20]/95 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl"
           >
-            <!-- Mode Header -->
-            <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+            <div class="mb-3.5 flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <p class="font-['Cinzel'] text-xs uppercase tracking-[2px] text-[#D4AF37]">
                   {{ activePopover === 'checkIn' ? 'Select Check-In' : 'Select Check-Out' }}
@@ -270,19 +260,18 @@ onBeforeUnmount(() => {
               <button
                 v-if="checkIn || checkOut"
                 type="button"
-                class="text-[11px] text-white/60 underline underline-offset-2 hover:text-[#D4AF37] cursor-pointer"
+                class="cursor-pointer text-[11px] text-white/60 underline underline-offset-2 hover:text-[#D4AF37]"
                 @click="checkIn = ''; checkOut = ''; activePopover = 'checkIn'"
               >
                 Clear
               </button>
             </div>
 
-            <!-- Month Navigation -->
             <div class="mb-3 flex items-center justify-between">
               <button
                 type="button"
                 :disabled="!canGoPrevMonth"
-                class="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 text-white/80 transition hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/15 text-white/80 transition hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-30"
                 @click="prevMonth"
               >
                 ‹
@@ -292,19 +281,17 @@ onBeforeUnmount(() => {
               </span>
               <button
                 type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 text-white/80 transition hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer"
+                class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/15 text-white/80 transition hover:border-[#D4AF37] hover:text-[#D4AF37]"
                 @click="nextMonth"
               >
                 ›
               </button>
             </div>
 
-            <!-- Weekday Headers -->
             <div class="mb-2 grid grid-cols-7 text-center text-[11px] font-medium text-white/45">
               <span v-for="day in weekDays" :key="day">{{ day }}</span>
             </div>
 
-            <!-- Calendar Grid -->
             <div class="grid grid-cols-7 gap-y-1 text-center text-xs">
               <template v-for="(cell, idx) in calendarDays" :key="idx">
                 <div v-if="!cell.iso" class="h-9" />
@@ -315,12 +302,12 @@ onBeforeUnmount(() => {
                   :class="[
                     'mx-auto flex h-9 w-9 items-center justify-center rounded-full transition-all duration-200',
                     cell.disabled
-                      ? 'text-white/20 cursor-not-allowed'
+                      ? 'cursor-not-allowed text-white/20'
                       : isSelected(cell.iso)
-                        ? 'bg-[#D4AF37] font-semibold text-[#0B1B20] shadow-md cursor-pointer'
+                        ? 'cursor-pointer bg-[#D4AF37] font-semibold text-[#0B1B20] shadow-md'
                         : isInRange(cell.iso)
-                          ? 'bg-[#D4AF37]/25 text-white cursor-pointer'
-                          : 'text-white/90 hover:bg-white/10 hover:text-[#D4AF37] cursor-pointer'
+                          ? 'cursor-pointer bg-[#D4AF37]/25 text-white'
+                          : 'cursor-pointer text-white/90 hover:bg-white/10 hover:text-[#D4AF37]'
                   ]"
                   @click="selectDate(cell.iso)"
                 >
@@ -331,34 +318,34 @@ onBeforeUnmount(() => {
           </div>
         </transition>
 
-        <!-- Custom Guests Popover (opens upward) -->
+        <!-- Guests Popover -->
         <transition name="popover">
           <div
             v-if="activePopover === 'guests'"
-            class="absolute bottom-full right-0 sm:right-56 mb-3 w-full sm:w-64 rounded-3xl border border-white/15 bg-[#0B1B20]/95 p-5 text-white shadow-2xl backdrop-blur-xl"
+            class="absolute bottom-full right-0 sm:right-60 mb-3 w-full sm:w-64 rounded-3xl border border-white/15 bg-[#0B1B20]/95 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl"
           >
-            <p class="mb-4 font-['Cinzel'] text-xs uppercase tracking-[2px] text-[#D4AF37]">
+            <p class="mb-3.5 font-['Cinzel'] text-xs uppercase tracking-[2px] text-[#D4AF37]">
               Guests
             </p>
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-sm font-medium text-white">Total Guests</p>
                 <p class="text-[11px] text-white/55">Up to 8 guests</p>
               </div>
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2.5">
                 <button
                   type="button"
                   :disabled="guests <= 1"
-                  class="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-white transition hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:opacity-30 cursor-pointer"
+                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/20 text-white transition hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-30"
                   @click="guests = Math.max(1, guests - 1)"
                 >
                   −
                 </button>
-                <span class="w-4 text-center text-sm font-semibold">{{ guests }}</span>
+                <span class="w-5 text-center text-sm font-semibold">{{ guests }}</span>
                 <button
                   type="button"
                   :disabled="guests >= 8"
-                  class="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-white transition hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:opacity-30 cursor-pointer"
+                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/20 text-white transition hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-30"
                   @click="guests = Math.min(8, guests + 1)"
                 >
                   +
@@ -373,26 +360,25 @@ onBeforeUnmount(() => {
           @submit.prevent="handleCheckAvailability"
           class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-0 rounded-2xl sm:rounded-full border border-white/35 bg-white/20 p-2 shadow-2xl backdrop-blur-md"
         >
-          <!-- Check In Trigger -->
           <button
             type="button"
             :class="[
-              'flex flex-1 items-center justify-between rounded-xl sm:rounded-l-full sm:rounded-r-none px-5 py-2.5 text-left text-white transition cursor-pointer sm:border-r sm:border-white/25',
+              'flex flex-1 items-center justify-between rounded-xl sm:rounded-l-full sm:rounded-r-none px-4 sm:px-5 py-2.5 text-left text-white transition cursor-pointer sm:border-r sm:border-white/25',
               activePopover === 'checkIn' ? 'bg-white/20' : 'hover:bg-white/10'
             ]"
             @click="openPopover('checkIn')"
           >
-            <div class="flex flex-col">
+            <div class="flex flex-col min-w-0">
               <span class="text-[10px] uppercase tracking-wider text-white/70">
                 Check In
               </span>
-              <span class="text-xs sm:text-sm font-medium text-white">
+              <span class="truncate text-xs sm:text-sm font-medium text-white">
                 {{ checkIn ? formatDisplayDate(checkIn) : 'Select date' }}
               </span>
             </div>
             <span
               :class="[
-                'ml-2 text-xs text-white/80 transition-transform duration-200',
+                'ml-2 shrink-0 text-xs text-white/80 transition-transform duration-200',
                 activePopover === 'checkIn' ? 'rotate-180 text-[#D4AF37]' : ''
               ]"
             >
@@ -400,26 +386,25 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
-          <!-- Check Out Trigger -->
           <button
             type="button"
             :class="[
-              'flex flex-1 items-center justify-between rounded-xl sm:rounded-none px-5 py-2.5 text-left text-white transition cursor-pointer sm:border-r sm:border-white/25',
+              'flex flex-1 items-center justify-between rounded-xl sm:rounded-none px-4 sm:px-5 py-2.5 text-left text-white transition cursor-pointer sm:border-r sm:border-white/25',
               activePopover === 'checkOut' ? 'bg-white/20' : 'hover:bg-white/10'
             ]"
             @click="openPopover('checkOut')"
           >
-            <div class="flex flex-col">
+            <div class="flex flex-col min-w-0">
               <span class="text-[10px] uppercase tracking-wider text-white/70">
                 Check Out
               </span>
-              <span class="text-xs sm:text-sm font-medium text-white">
+              <span class="truncate text-xs sm:text-sm font-medium text-white">
                 {{ checkOut ? formatDisplayDate(checkOut) : 'Select date' }}
               </span>
             </div>
             <span
               :class="[
-                'ml-2 text-xs text-white/80 transition-transform duration-200',
+                'ml-2 shrink-0 text-xs text-white/80 transition-transform duration-200',
                 activePopover === 'checkOut' ? 'rotate-180 text-[#D4AF37]' : ''
               ]"
             >
@@ -427,26 +412,25 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
-          <!-- Guests Trigger -->
           <button
             type="button"
             :class="[
-              'flex flex-1 items-center justify-between rounded-xl sm:rounded-none px-5 py-2.5 text-left text-white transition cursor-pointer',
+              'flex flex-1 items-center justify-between rounded-xl sm:rounded-none px-4 sm:px-5 py-2.5 text-left text-white transition cursor-pointer',
               activePopover === 'guests' ? 'bg-white/20' : 'hover:bg-white/10'
             ]"
             @click="openPopover('guests')"
           >
-            <div class="flex flex-col">
+            <div class="flex flex-col min-w-0">
               <span class="text-[10px] uppercase tracking-wider text-white/70">
                 Guests
               </span>
-              <span class="text-xs sm:text-sm font-medium text-white">
+              <span class="truncate text-xs sm:text-sm font-medium text-white">
                 {{ guests }} {{ guests === 1 ? 'Guest' : 'Guests' }}
               </span>
             </div>
             <span
               :class="[
-                'ml-2 text-xs text-white/80 transition-transform duration-200',
+                'ml-2 shrink-0 text-xs text-white/80 transition-transform duration-200',
                 activePopover === 'guests' ? 'rotate-180 text-[#D4AF37]' : ''
               ]"
             >
@@ -454,10 +438,9 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
-          <!-- Submit Pill Button -->
           <button
             type="submit"
-            class="rounded-xl sm:rounded-full bg-[#17362D] px-6 py-3.5 sm:py-3 font-['Inter'] text-xs sm:text-sm font-medium tracking-wide text-white shadow-md transition hover:bg-[#1f473b] cursor-pointer shrink-0 sm:ml-2"
+            class="shrink-0 cursor-pointer rounded-xl sm:rounded-full bg-[#17362D] px-5 sm:px-6 py-3 font-['Inter'] text-xs sm:text-sm font-medium tracking-wide text-white shadow-md transition hover:bg-[#1f473b] sm:ml-2"
           >
             Check Availability &amp; Meals
           </button>

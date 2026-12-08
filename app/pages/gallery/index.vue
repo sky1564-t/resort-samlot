@@ -1,146 +1,47 @@
+<!-- app/pages/gallery.vue -->
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { useHead } from '#imports'
+import {
+  GALLERY_FILTER_TABS,
+  getPinterestAspectClass,
+  type GalleryCategory,
+  type GalleryMediaItem,
+} from '~/composables/useGallery'
 
 useHead({
   title: 'The Moments | Samlot Diamond Resort',
 })
 
-type GalleryCategory = 'all' | 'clouds' | 'orchards' | 'stays' | 'video'
-type MediaCategory = Exclude<GalleryCategory, 'all' | 'video'>
+const COLUMN_COUNT = 4
+const ROW_COUNT = 3
+const PREVIEW_LIMIT = COLUMN_COUNT * ROW_COUNT // 12 items (4 cols x 3 rows)
+const EXPLORE_BATCH_SIZE = 12
 
-interface GalleryMediaItem {
-  id?: string | number
-  type: 'image' | 'video'
-  src: string
-  title: string
-  category?: MediaCategory
-}
+const {
+  loadedMap,
+  markLoaded,
+  filterByCategory,
+  preloadImages,
+  loadGallery,
+} = useGallery()
 
-const R2_URL = 'https://pub-0c542abde828459785e3d8da1a74270d.r2.dev'
-const GRID_BATCH_SIZE = 15
-const BASE_MASONRY_HEIGHT = 760
-const EXPLORE_BATCH_SIZE = 20
-
-const FILTER_TABS: Array<{ value: GalleryCategory; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'clouds', label: 'Sea of Clouds' },
-  { value: 'orchards', label: 'Golden Orchards' },
-  { value: 'stays', label: 'Tents & Homestay' },
-  { value: 'video', label: 'Videos' },
-]
-
-// Media helpers
-const normalizeMediaUrl = (rawUrl: unknown): string => {
-  if (!rawUrl || typeof rawUrl !== 'string') return ''
-  let url = rawUrl.trim()
-
-  while (url.startsWith('https://https://')) {
-    url = url.replace('https://https://', 'https://')
-  }
-  while (url.startsWith('http://https://')) {
-    url = url.replace('http://https://', 'https://')
-  }
-
-  if (/^https?:\/\//i.test(url)) return url
-  const cleaned = url.replace(/^\/+/, '').replace(/^media\//i, '')
-  return `${R2_URL}/${cleaned}`
-}
-
-const withCacheBust = (url: string, version?: string): string => {
-  if (!url || !version) return url
-  const ts = Date.parse(version)
-  if (Number.isNaN(ts)) return url
-  return `${url}${url.includes('?') ? '&' : '?'}v=${ts}`
-}
-
-const isVideoSource = (url: string, explicitType?: unknown): boolean => {
-  if (explicitType === 'video' || explicitType === 'mp4' || explicitType === 'mov') return true
-  return /\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(url)
-}
-
-const stripQuery = (url: string) => url.split('?')[0]
-
-const inferCategory = (title: string, rawCategory?: unknown): MediaCategory => {
-  const text = `${String(rawCategory || '')} ${title}`.toLowerCase()
-  if (/cloud|sunset|sunrise|view|mountain|sky|mist|morning|ocean/.test(text)) return 'clouds'
-  if (/orchard|fruit|farm|garden|walkway|tree|harvest|nature|tropical/.test(text)) return 'orchards'
-  return 'stays'
-}
-
-// Base media
-const specificMedia: GalleryMediaItem[] = [
-  { type: 'image', src: `${R2_URL}/image/f1.jpg`, title: 'Tropical Paradise', category: 'clouds' },
-  { type: 'video', src: `${R2_URL}/video/v3.mp4`, title: 'Ocean Views', category: 'clouds' },
-  { type: 'image', src: `${R2_URL}/image/f4.jpg`, title: 'Luxury Villa', category: 'stays' },
-  { type: 'image', src: `${R2_URL}/image/f8.jpg`, title: 'Evening Dining', category: 'stays' },
-  { type: 'image', src: `${R2_URL}/image/f13.jpg`, title: 'Poolside View', category: 'stays' },
-  { type: 'video', src: `${R2_URL}/video/v4.mp4`, title: 'Spa Experience', category: 'stays' },
-  { type: 'image', src: `${R2_URL}/image/f14.jpg`, title: 'Interior Suite', category: 'stays' },
-  { type: 'image', src: `${R2_URL}/image/f17.jpg`, title: 'Garden Walkway', category: 'orchards' },
-  { type: 'video', src: `${R2_URL}/video/v5.mp4`, title: 'Resort Activities', category: 'orchards' },
-  { type: 'video', src: `${R2_URL}/video/v6.mp4`, title: 'Garden Walkway', category: 'orchards' },
-  { type: 'video', src: `${R2_URL}/video/v7.mp4`, title: 'Garden Walkway', category: 'orchards' },
-  { type: 'video', src: `${R2_URL}/video/v8.mp4`, title: 'Garden Walkway', category: 'orchards' },
-  { type: 'image', src: `${R2_URL}/image/f15.jpg`, title: 'Spa & Wellness', category: 'stays' },
-]
-
-const generateSequentialImages = (start: number, end: number): GalleryMediaItem[] => {
-  const categories: MediaCategory[] = ['clouds', 'orchards', 'stays']
-  const images: GalleryMediaItem[] = []
-  for (let i = start; i <= end; i++) {
-    images.push({
-      type: 'image',
-      src: `${R2_URL}/image/${i}.jpg`,
-      title: `Resort View ${i}`,
-      category: categories[i % categories.length],
-    })
-  }
-  return images
-}
-
-const baseGallery: GalleryMediaItem[] = [
-  ...specificMedia,
-  ...generateSequentialImages(1, 35),
-]
-
-// Gallery state
-const uploadedMedia = ref<GalleryMediaItem[]>([])
 const mediaFilter = ref<GalleryCategory>('all')
-const columnCount = ref(5)
-const gridLimit = ref(GRID_BATCH_SIZE)
-const masonryHeight = ref(BASE_MASONRY_HEIGHT)
 const currentIndex = ref<number | null>(null)
 const exploreLimit = ref(EXPLORE_BATCH_SIZE)
 
-const gallery = computed<GalleryMediaItem[]>(() => {
-  const merged = [...uploadedMedia.value, ...baseGallery]
-  const seen = new Set<string>()
-  const unique = merged.filter((item) => {
-    const key = `${item.type}:${stripQuery(item.src)}`
-    if (!item.src || seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+const gallery = computed(() => filterByCategory(mediaFilter.value))
+const previewGallery = computed(() => gallery.value.slice(0, PREVIEW_LIMIT))
+const remainingCount = computed(() => Math.max(0, gallery.value.length - PREVIEW_LIMIT))
 
-  if (mediaFilter.value === 'all') return unique
-  if (mediaFilter.value === 'video') return unique.filter((item) => item.type === 'video')
-  return unique.filter(
-    (item) => (item.category ?? inferCategory(item.title)) === mediaFilter.value
-  )
-})
-
-const visibleGallery = computed(() => gallery.value.slice(0, gridLimit.value))
-const hasMoreGridItems = computed(() => gridLimit.value < gallery.value.length)
-
-// Distribute items across columns to prevent reflow on Load More
+// 4-column x 3-row Pinterest masonry distribution (staggered heights, zero jump)
 const masonryColumns = computed(() => {
   const cols: Array<Array<{ item: GalleryMediaItem; index: number }>> = Array.from(
-    { length: columnCount.value },
+    { length: COLUMN_COUNT },
     () => []
   )
-  visibleGallery.value.forEach((item, index) => {
-    cols[index % columnCount.value]!.push({ item, index })
+  previewGallery.value.forEach((item, index) => {
+    cols[index % COLUMN_COUNT]!.push({ item, index })
   })
   return cols
 })
@@ -161,45 +62,16 @@ const remainingMoreCount = computed(() =>
   Math.max(0, allMoreItems.value.length - visibleMoreItems.value.length)
 )
 
-// Responsive columns & preloading
-const updateColumnCount = () => {
-  if (!import.meta.client) return
-  const w = window.innerWidth
-  if (w >= 1280) columnCount.value = 5
-  else if (w >= 1024) columnCount.value = 4
-  else if (w >= 640) columnCount.value = 3
-  else columnCount.value = 2
-}
-
-const preloadedUrls = new Set<string>()
-
-const preloadNextBatch = () => {
-  if (!import.meta.client) return
-  const nextItems = gallery.value.slice(gridLimit.value, gridLimit.value + GRID_BATCH_SIZE)
-  for (const item of nextItems) {
-    if (item.type === 'image' && !preloadedUrls.has(item.src)) {
-      preloadedUrls.add(item.src)
-      const img = new Image()
-      img.decoding = 'async'
-      img.src = item.src
-    }
-  }
-}
-
-// Actions
-const loadMoreGrid = () => {
-  gridLimit.value += GRID_BATCH_SIZE
-  masonryHeight.value += BASE_MASONRY_HEIGHT
-  preloadNextBatch()
-}
-
-const seeMore = () => {
-  exploreLimit.value += EXPLORE_BATCH_SIZE
-}
-
-const showAllMore = () => {
-  exploreLimit.value = allMoreItems.value.length
-}
+const moreMasonryColumns = computed(() => {
+  const cols: Array<Array<{ item: GalleryMediaItem; index: number }>> = Array.from(
+    { length: COLUMN_COUNT },
+    () => []
+  )
+  visibleMoreItems.value.forEach((entry, idx) => {
+    cols[idx % COLUMN_COUNT]!.push(entry)
+  })
+  return cols
+})
 
 const scrollToContent = () => {
   setTimeout(() => {
@@ -218,86 +90,49 @@ const closeDetailView = () => {
 }
 
 const nextMedia = () => {
-  if (currentIndex.value === null || !gallery.value.length) return
-  currentIndex.value = (currentIndex.value + 1) % gallery.value.length
+  const idx = currentIndex.value
+  const total = gallery.value.length
+  if (idx === null || total === 0) return
+  currentIndex.value = (idx + 1) % total
 }
 
 const prevMedia = () => {
-  if (currentIndex.value === null || !gallery.value.length) return
-  currentIndex.value = (currentIndex.value - 1 + gallery.value.length) % gallery.value.length
+  const idx = currentIndex.value
+  const total = gallery.value.length
+  if (idx === null || total === 0) return
+  currentIndex.value = (idx - 1 + total) % total
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
   if (currentIndex.value === null) return
   if (e.key === 'Escape') closeDetailView()
-  if (e.key === 'ArrowRight') nextMedia()
-  if (e.key === 'ArrowLeft') prevMedia()
-}
-
-// API fetch
-const loadApiGallery = async () => {
-  try {
-    const { getGallery } = useApi()
-    const res: any = await getGallery()
-    const items = Array.isArray(res) ? res : Array.isArray(res?.results) ? res.results : []
-
-    uploadedMedia.value = items
-      .map((row: any, idx: number): GalleryMediaItem | null => {
-        if (row?.is_active === false) return null
-        const rawSrc =
-          row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
-        const normalized = normalizeMediaUrl(rawSrc)
-        if (!normalized) return null
-
-        const version = row?.updated_at || row?.created_at || row?.uploaded_at
-        const type: 'image' | 'video' = isVideoSource(normalized, row?.type || row?.media_type)
-          ? 'video'
-          : 'image'
-        const src = type === 'image' ? withCacheBust(normalized, version) : normalized
-        const title = row?.title || row?.caption || `Resort Moment ${idx + 1}`
-
-        return {
-          id: row?.id ?? `api-${idx}`,
-          type,
-          src,
-          title,
-          category: inferCategory(title, row?.category),
-        }
-      })
-      .filter((item: GalleryMediaItem | null): item is GalleryMediaItem => item !== null)
-
-    preloadNextBatch()
-  } catch (err) {
-    console.error('Failed to load gallery from API:', err)
-  }
+  else if (e.key === 'ArrowRight') nextMedia()
+  else if (e.key === 'ArrowLeft') prevMedia()
 }
 
 watch(mediaFilter, () => {
   currentIndex.value = null
-  gridLimit.value = GRID_BATCH_SIZE
-  masonryHeight.value = BASE_MASONRY_HEIGHT
   exploreLimit.value = EXPLORE_BATCH_SIZE
-  preloadNextBatch()
+  preloadImages(previewGallery.value)
 })
 
 watch(currentIndex, () => {
   exploreLimit.value = EXPLORE_BATCH_SIZE
 })
 
-onMounted(() => {
-  updateColumnCount()
-  window.addEventListener('resize', updateColumnCount, { passive: true })
+onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
-  loadApiGallery()
-  preloadNextBatch()
+  preloadImages(previewGallery.value)
+  await loadGallery()
+  preloadImages(previewGallery.value)
 })
 
-onActivated(() => {
-  loadApiGallery()
+onActivated(async () => {
+  await loadGallery(true)
+  preloadImages(previewGallery.value)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('resize', updateColumnCount)
   window.removeEventListener('keydown', handleKeydown)
 })
 </script>
@@ -305,9 +140,9 @@ onUnmounted(() => {
 <template>
   <div class="min-h-screen bg-white pt-28 md:pt-32 pb-16 md:pb-24 font-['Inter',sans-serif]">
     <div id="gallery-content" class="scroll-mt-24">
-      <!-- Gallery grid -->
+      <!-- 4-Column x 3-Row Pinterest Masonry Preview (12 Items) -->
       <div v-show="currentIndex === null">
-        <section class="mx-auto max-w-[1520px] px-4 sm:px-6 lg:px-8">
+        <section class="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div class="mb-8 sm:mb-10 text-center">
             <h1 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl font-medium tracking-tight text-neutral-900">
               The Moments at Samlot Diamond
@@ -319,7 +154,7 @@ onUnmounted(() => {
             <!-- Category filters -->
             <div class="mt-6 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
               <button
-                v-for="tab in FILTER_TABS"
+                v-for="tab in GALLERY_FILTER_TABS"
                 :key="tab.value"
                 type="button"
                 @click="mediaFilter = tab.value"
@@ -335,38 +170,46 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Masonry grid -->
-          <div
-            class="relative overflow-hidden transition-[max-height] duration-300 ease-out"
-            :style="hasMoreGridItems ? { maxHeight: `${masonryHeight}px` } : undefined"
-          >
-            <div class="flex items-start gap-3 sm:gap-4">
-              <div
-                v-for="(col, colIdx) in masonryColumns"
-                :key="colIdx"
-                class="flex flex-1 flex-col gap-3 sm:gap-4 min-w-0"
+          <!-- 4-Column Pinterest Masonry (3 Items per Column = 12 Total) -->
+          <div class="grid grid-cols-2 items-start gap-3 sm:gap-4 lg:grid-cols-4">
+            <div
+              v-for="(col, colIdx) in masonryColumns"
+              :key="colIdx"
+              class="flex min-w-0 flex-col gap-3 sm:gap-4"
+            >
+              <button
+                v-for="entry in col"
+                :key="entry.item.id ?? `${entry.item.src}-${entry.index}`"
+                type="button"
+                :class="[
+                  'group relative w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm',
+                  getPinterestAspectClass(entry.index),
+                ]"
+                @click="openDetailView(entry.index)"
               >
-                <button
-                  v-for="entry in col"
-                  :key="entry.item.id ?? `${entry.item.src}-${entry.index}`"
-                  type="button"
-                  class="group relative w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm"
-                  @click="openDetailView(entry.index)"
-                >
-                  <img
-                    v-if="entry.item.type === 'image'"
-                    :src="entry.item.src"
-                    :alt="entry.item.title"
-                    class="w-full h-auto block object-cover transition-transform duration-700 ease-in-out group-hover:scale-105"
-                    loading="lazy"
-                    decoding="async"
-                  />
+                <img
+                  v-if="entry.item.type === 'image'"
+                  :src="entry.item.src"
+                  :alt="entry.item.title"
+                  :loading="entry.index < 8 ? 'eager' : 'lazy'"
+                  :fetchpriority="entry.index < 4 ? 'high' : 'auto'"
+                  decoding="async"
+                  @load="markLoaded(entry.item.src)"
+                  :class="[
+                    'h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-105',
+                    loadedMap[entry.item.src] ? 'opacity-100' : 'opacity-0',
+                  ]"
+                />
 
+                <template v-else-if="entry.item.type === 'video'">
                   <video
-                    v-else-if="entry.item.type === 'video'"
                     :key="entry.item.src"
                     :src="entry.item.src"
-                    class="w-full h-auto block object-cover transition-transform duration-700 ease-in-out group-hover:scale-105"
+                    @loadeddata="markLoaded(entry.item.src)"
+                    :class="[
+                      'h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-105',
+                      loadedMap[entry.item.src] ? 'opacity-100' : 'opacity-0',
+                    ]"
                     autoplay
                     muted
                     loop
@@ -374,27 +217,34 @@ onUnmounted(() => {
                     preload="metadata"
                   />
 
-                  <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
-                </button>
-              </div>
+                  <span class="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3 w-3">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+                    </svg>
+                    Muted
+                  </span>
+                </template>
+
+                <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
+              </button>
             </div>
           </div>
 
-          <div v-if="hasMoreGridItems" class="mt-6 flex justify-center">
-            <button
-              type="button"
-              @click="loadMoreGrid"
-              class="rounded-full bg-[#17362D] px-8 py-3 text-xs sm:text-sm font-medium text-white shadow-[0_8px_20px_-6px_rgba(23,54,45,0.45)] transition hover:bg-[#1f473b] hover:shadow-[0_10px_24px_-6px_rgba(23,54,45,0.55)] cursor-pointer"
+          <!-- See More & Explore -> Opens Dedicated Next Page -->
+          <div class="mt-10 sm:mt-12 flex justify-center">
+            <NuxtLink
+              :to="{ path: '/gallery-explore', query: mediaFilter !== 'all' ? { category: mediaFilter } : {} }"
+              class="inline-flex items-center gap-2.5 rounded-full bg-[#17362D] px-8 py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#D4AF37] shadow-[0_8px_20px_-6px_rgba(23,54,45,0.45)] transition hover:bg-[#1f473b] hover:shadow-[0_10px_24px_-6px_rgba(23,54,45,0.55)]"
             >
-              Load More
-            </button>
+              <span>See More </span>
+            </NuxtLink>
           </div>
         </section>
       </div>
 
-      <!-- Lightbox view -->
-      <div v-if="activeMedia" class="mx-auto max-w-[1520px] px-4 sm:px-6 lg:px-8 pt-2">
-        <div class="relative w-full bg-neutral-100 flex items-center justify-center min-h-[50vh] sm:min-h-[70vh] lg:min-h-[82vh] rounded-2xl sm:rounded-[2rem] overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.08)] group">
+      <!-- Detail View (Video Muted) -->
+      <div v-if="activeMedia" class="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 pt-2">
+        <div class="relative w-full bg-neutral-100 flex items-center justify-center min-h-[50vh] sm:min-h-[70vh] lg:min-h-[80vh] rounded-2xl sm:rounded-[2rem] overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.08)] group">
           <button
             type="button"
             class="absolute top-3 sm:top-6 left-3 sm:left-6 z-20 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/90 text-neutral-800 hover:bg-white transition-colors shadow-md backdrop-blur-sm cursor-pointer"
@@ -409,15 +259,15 @@ onUnmounted(() => {
             v-if="activeMedia.type === 'image'"
             :src="activeMedia.src"
             :alt="activeMedia.title"
-            class="w-full h-full max-h-[82vh] object-contain"
+            class="w-full h-full max-h-[80vh] object-contain"
           />
 
           <video
             v-else
             :key="activeMedia.src"
             :src="activeMedia.src"
-            class="w-full h-full max-h-[82vh] object-contain"
-            controls
+            class="w-full h-full max-h-[80vh] object-contain"
+            muted
             autoplay
             loop
             playsinline
@@ -444,72 +294,69 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- More to explore -->
+        <!-- More to Explore (4-Column Pinterest Masonry) -->
         <div class="mt-12 sm:mt-16 pt-8 sm:pt-12 border-t border-neutral-200">
           <h3 class="font-['Cinzel'] text-xl sm:text-2xl md:text-3xl mb-6 sm:mb-8 text-neutral-900 text-center">
             More to Explore
           </h3>
 
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-            <button
-              v-for="media in visibleMoreItems"
-              :key="media.item.id ?? `${media.item.src}-${media.index}`"
-              type="button"
-              class="group relative aspect-[4/3] w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm"
-              @click="openDetailView(media.index)"
+          <div class="grid grid-cols-2 items-start gap-3 sm:gap-4 lg:grid-cols-4">
+            <div
+              v-for="(col, colIdx) in moreMasonryColumns"
+              :key="colIdx"
+              class="flex min-w-0 flex-col gap-3 sm:gap-4"
             >
-              <img
-                v-if="media.item.type === 'image'"
-                :src="media.item.src"
-                :alt="media.item.title"
-                class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                loading="lazy"
-                decoding="async"
-              />
-
-              <video
-                v-else
-                :key="media.item.src"
-                :src="media.item.src"
-                class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                autoplay
-                preload="metadata"
-                muted
-                loop
-                playsinline
-              />
-
-              <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
-
-              <div
-                v-if="media.item.type === 'video'"
-                class="pointer-events-none absolute inset-0 flex items-center justify-center"
+              <button
+                v-for="media in col"
+                :key="media.item.id ?? `${media.item.src}-${media.index}`"
+                type="button"
+                :class="[
+                  'group relative w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm',
+                  getPinterestAspectClass(media.index),
+                ]"
+                @click="openDetailView(media.index)"
               >
-                <span class="flex h-10 w-10 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-xs">
-                  <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4 translate-x-0.5">
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                </span>
-              </div>
-            </button>
+                <img
+                  v-if="media.item.type === 'image'"
+                  :src="media.item.src"
+                  :alt="media.item.title"
+                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  loading="lazy"
+                  decoding="async"
+                />
+
+                <video
+                  v-else
+                  :key="media.item.src"
+                  :src="media.item.src"
+                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  autoplay
+                  preload="metadata"
+                  muted
+                  loop
+                  playsinline
+                />
+
+                <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />
+              </button>
+            </div>
           </div>
 
           <div v-if="remainingMoreCount > 0" class="mt-8 sm:mt-10 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              @click="seeMore"
+              @click="exploreLimit += EXPLORE_BATCH_SIZE"
               class="rounded-full bg-[#17362D] px-7 py-3 text-xs sm:text-sm font-medium text-white shadow-sm transition hover:bg-[#1f473b] cursor-pointer"
             >
               Load More
             </button>
 
-            <button
-              type="button"
-              @click="showAllMore"
-              class="rounded-full border border-neutral-300 bg-white px-6 py-3 text-xs sm:text-sm font-medium text-neutral-800 transition hover:bg-neutral-50 cursor-pointer"
+            <NuxtLink
+              :to="{ path: '/gallery-explore', query: mediaFilter !== 'all' ? { category: mediaFilter } : {} }"
+              class="rounded-full border border-neutral-300 bg-white px-6 py-3 text-xs sm:text-sm font-medium text-neutral-800 transition hover:bg-neutral-50"
             >
-              Explore All
-            </button>
+              Explore All Page →
+            </NuxtLink>
           </div>
         </div>
       </div>
