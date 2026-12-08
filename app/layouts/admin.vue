@@ -209,7 +209,7 @@ const logout = async () => {
         <NuxtLink to="/admin" class="flex items-center gap-3" @click="sidebarOpen = false">
           <div class="w-9 h-9 rounded-lg bg-white p-1 flex items-center justify-center overflow-hidden shrink-0">
             <img
-              src="/logo/logo-b.png"
+              src="/logo/samlot-diamond-logo-v1.webp"
               alt="Samlot Diamond Resort"
               class="h-full w-full object-contain"
             >

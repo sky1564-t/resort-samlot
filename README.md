@@ -38,6 +38,17 @@ yarn dev
 bun run dev
 ```
 
+## clean generated files
+
+stop the frontend server before running this from the frontend folder:
+
+```powershell
+npm.cmd run clean
+npm.cmd run postinstall
+```
+
+the clean command removes `.nuxt`, `.output`, `dist`, and the vite and nuxt caches under `node_modules`. the second command regenerates the types used by the editor.
+
 ## Production
 
 Build the application for production:
