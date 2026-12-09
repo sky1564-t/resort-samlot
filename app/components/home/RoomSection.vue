@@ -81,7 +81,7 @@ const formatMeta = (room: any) => {
 </script>
 
 <template>
-  <section class="bg-[#FAF9F6] py-16 md:py-24 px-4 sm:px-6 lg:px-8 font-['Inter',sans-serif] text-neutral-900">
+  <section class="bg-white p-6   font-['Inter',sans-serif] text-neutral-900">
     <div class="mx-auto max-w-7xl">
       <!-- Section Heading -->
       <div class="mx-auto mb-10 md:mb-16 max-w-2xl text-center">
@@ -91,9 +91,6 @@ const formatMeta = (room: any) => {
         <h2 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl font-medium text-[#17362D]">
           Rooms, Tents &amp; Cabins
         </h2>
-        <p class="mt-3 md:mt-4 text-sm sm:text-base leading-relaxed text-neutral-600">
-          Wake up to Samlot mountain mist in cozy tents, spacious family tents, or solid wooden homestay cabins.
-        </p>
       </div>
 
       <!-- Loading Skeleton -->
@@ -168,16 +165,6 @@ const formatMeta = (room: any) => {
             </div>
           </div>
         </article>
-      </div>
-
-      <!-- Bottom CTA -->
-      <div class="mt-10 md:mt-14 text-center">
-        <NuxtLink
-          to="/rooms"
-          class="inline-flex items-center justify-center rounded-full border border-[#17362D] px-7 py-3 sm:px-8 sm:py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#17362D] transition hover:bg-[#17362D] hover:text-white"
-        >
-          View All Rooms &amp; Stays
-        </NuxtLink>
       </div>
     </div>
   </section>

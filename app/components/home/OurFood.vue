@@ -48,7 +48,7 @@ const mobileItems = computed(() =>
 </script>
 
 <template>
-  <section class="bg-[#F8F7F4] py-16 md:py-24 font-['Inter',sans-serif]">
+  <section class="bg-white py-4 font-['Inter',sans-serif]">
     <div class="mx-auto mb-10 md:mb-16 max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
       <p class="mb-2 md:mb-3 font-['Cinzel'] text-xs sm:text-sm uppercase tracking-[4px] md:tracking-[6px] text-[#D4AF37]">
         Gallery
@@ -56,9 +56,6 @@ const mobileItems = computed(() =>
       <h2 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl text-neutral-900">
         Our Food Resort
       </h2>
-      <p class="mx-auto mt-4 md:mt-5 max-w-2xl text-sm sm:text-base text-neutral-600">
-        Experience beautiful dining spaces, local cuisine, fresh ingredients and unforgettable moments shared with family and friends.
-      </p>
     </div>
 
     <ClientOnly>
@@ -131,15 +128,6 @@ const mobileItems = computed(() =>
         </div>
       </template>
     </ClientOnly>
-
-    <div class="mt-12 md:mt-16 px-4 text-center">
-      <NuxtLink
-        to="/gallery"
-        class="inline-flex items-center justify-center rounded-full border border-[#1D3527] px-8 py-3.5 sm:py-4 text-sm sm:text-base font-bold text-[#1D3527] transition hover:bg-[#1D3527] hover:text-white active:scale-95"
-      >
-        View Full Gallery
-      </NuxtLink>
-    </div>
   </section>
 </template>
 

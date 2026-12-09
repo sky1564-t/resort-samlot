@@ -3,7 +3,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
 useHead({
-  title: 'Dining & Orchard | Samlot Diamond Resort'
+  title: 'Dining & Orchard | Samlot Diamond Resort',
 })
 
 type MenuCategory =
@@ -24,7 +24,9 @@ interface RestaurantItem {
   media_url?: string | null
   is_featured: boolean
   is_active: boolean
+  min_order?: number | string | null
   lead_time?: string
+  order_info?: string
   availability?: 'Available' | 'Seasonal' | string
 }
 
@@ -57,36 +59,116 @@ const formatPrice = (val: unknown): string => {
 }
 
 const { getRestaurantItems, getHeroByPage } = useApi()
+const cart = useCart()
 const {
   items: cartItems,
   itemCount: cartCount,
   subtotal: cartSubtotal,
   initCart,
   addItem,
-} = useCart()
+} = cart
 
 const getItemQty = (id: number | string) =>
   cartItems.value.find((i) => String(i.id) === String(id))?.quantity || 0
 
+const getMinOrder = (item: RestaurantItem) =>
+  Math.max(1, Number(item.min_order) || 1)
+
 const addedId = ref<number | null>(null)
 let addedTimer: ReturnType<typeof setTimeout> | null = null
 
-const handleAddToCart = (item: RestaurantItem) => {
+const flashAdded = (id: number) => {
+  addedId.value = id
+  if (addedTimer) clearTimeout(addedTimer)
+  addedTimer = setTimeout(() => {
+    addedId.value = null
+  }, 900)
+}
+
+const buildCartPayload = (item: RestaurantItem) => {
   const numericPrice = Number(item.price)
-  addItem({
+  return {
     id: item.id,
     name: item.name,
     price: Number.isFinite(numericPrice) ? numericPrice : 0,
     image: item.image || '/picture/f1.jpg',
     lead_time: item.lead_time,
-    itemType: 'food',
-  })
+    itemType: 'food' as const,
+  }
+}
 
-  addedId.value = item.id
-  if (addedTimer) clearTimeout(addedTimer)
-  addedTimer = setTimeout(() => {
-    addedId.value = null
-  }, 900)
+const setItemQuantity = (item: RestaurantItem, nextQty: number) => {
+  const cartApi = cart as Record<string, any>
+  const safeQty = Math.min(999, Math.floor(Number(nextQty) || 0))
+  const currentQty = getItemQty(item.id)
+
+  if (safeQty <= 0) {
+    if (typeof cartApi.removeItem === 'function') {
+      cartApi.removeItem(item.id, 'food')
+    } else if (typeof cartApi.updateQuantity === 'function') {
+      cartApi.updateQuantity(item.id, 0, 'food')
+    } else {
+      cartItems.value = cartItems.value.filter((i) => String(i.id) !== String(item.id))
+    }
+    return
+  }
+
+  if (currentQty === 0) {
+    addItem(buildCartPayload(item))
+    if (safeQty === 1) return
+  }
+
+  if (typeof cartApi.updateQuantity === 'function') {
+    cartApi.updateQuantity(item.id, safeQty, 'food')
+  } else if (typeof cartApi.setQuantity === 'function') {
+    cartApi.setQuantity(item.id, safeQty, 'food')
+  } else {
+    const existing = cartItems.value.find((i) => String(i.id) === String(item.id))
+    if (existing) {
+      existing.quantity = safeQty
+    }
+  }
+}
+
+const handleAddToCart = (item: RestaurantItem) => {
+  const current = getItemQty(item.id)
+  const next = current === 0 ? getMinOrder(item) : current + 1
+  setItemQuantity(item, next)
+  flashAdded(item.id)
+}
+
+const incrementItem = (item: RestaurantItem) => {
+  const current = getItemQty(item.id)
+  const next = current === 0 ? getMinOrder(item) : current + 1
+  setItemQuantity(item, next)
+}
+
+const decrementItem = (item: RestaurantItem) => {
+  const current = getItemQty(item.id)
+  const minOrder = getMinOrder(item)
+  const next = current <= minOrder ? 0 : current - 1
+  setItemQuantity(item, next)
+}
+
+const handleQtyInput = (item: RestaurantItem, event: Event) => {
+  const input = event.target as HTMLInputElement
+  const parsed = Number.parseInt(input.value, 10)
+
+  if (Number.isNaN(parsed) || parsed <= 0) {
+    setItemQuantity(item, 0)
+    return
+  }
+
+  const clamped = Math.min(999, Math.max(getMinOrder(item), parsed))
+  input.value = String(clamped)
+  setItemQuantity(item, clamped)
+}
+
+const handleFastOrder = async (item: RestaurantItem) => {
+  if (getItemQty(item.id) === 0) {
+    setItemQuantity(item, getMinOrder(item))
+  }
+  await navigateTo('/cart')
 }
 
 const normalizeCategory = (rawCategory?: string): MenuCategory => {
@@ -129,8 +211,10 @@ const { data: items, pending } = await useAsyncData<RestaurantItem[]>(
           ...item,
           image: normalizeImageUrl(item.url || item.media_url || item.image) || null,
           category: normalizeCategory(item.category),
+          min_order: Math.max(1, Number(item.min_order) || 1),
           lead_time: item.lead_time || item.leadTime || '',
-          availability: item.availability || item.status || 'Available'
+          order_info: item.order_info || '',
+          availability: item.availability || item.status || 'Available',
         }))
     } catch {
       return []
@@ -147,31 +231,19 @@ const categories: Array<{ key: 'all' | MenuCategory; label: string }> = [
   { key: 'orchard_harvest', label: 'Orchard Harvest' },
   { key: 'orchard_retail', label: 'Orchard Retail' },
   { key: 'celebration_addon', label: 'Celebration Add-on' },
-  { key: 'beverage', label: 'Beverage' }
+  { key: 'beverage', label: 'Beverage' },
 ]
 
 const filteredItems = computed(() => {
   if (activeCategory.value === 'all') return items.value
-  return items.value.filter(item => item.category === activeCategory.value)
+  return items.value.filter((item) => item.category === activeCategory.value)
 })
 
 const highlights = [
-  {
-    title: 'Fresh Ingredients',
-    desc: 'Harvested daily from our Samlot mountain farm and orchards.'
-  },
-  {
-    title: 'Expert Chefs',
-    desc: 'Authentic Khmer recipes paired with international comfort.'
-  },
-  {
-    title: 'Mountain Ambience',
-    desc: 'Open-air dining overlooking mist-covered valleys and gardens.'
-  },
-  {
-    title: 'Warm Hospitality',
-    desc: 'Attentive, heartfelt service for every meal and celebration.'
-  }
+  { title: 'Fresh Ingredients' },
+  { title: 'Expert Chefs' },
+  { title: 'Mountain Ambience' },
+  { title: 'Warm Hospitality' },
 ]
 
 const scrollToMenu = () => {
@@ -189,9 +261,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F7F5F0] pt-28 md:pt-32 pb-24 font-['Inter',sans-serif] text-[#17362D]">
+  <div class="min-h-screen bg-white pt-28 md:pt-32  font-['Inter',sans-serif] text-[#17362D]">
     <!-- Split Editorial Hero -->
-    <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-2 pb-12 md:pb-16">
+    <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-2 ">
       <div class="grid items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-14">
         <!-- Left Copy -->
         <div class="min-w-0">
@@ -207,26 +279,8 @@ onBeforeUnmount(() => {
             <span class="block text-[#17362D]">Moments that stay.</span>
           </h1>
 
-          <p class="mt-4 sm:mt-5 max-w-lg text-sm sm:text-base leading-relaxed text-neutral-600">
-            {{ hero?.description || 'Fresh organic ingredients harvested daily from our Samlot mountain farm and orchards, crafted into authentic Khmer and international dishes.' }}
-          </p>
 
-          <div class="mt-7 sm:mt-8 flex flex-wrap items-center gap-3 sm:gap-3.5">
-            <button
-              type="button"
-              @click="scrollToMenu"
-              class="cursor-pointer rounded-full bg-[#17362D] px-6 sm:px-7 py-3 sm:py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#D4AF37] shadow-md transition hover:bg-[#1f473b]"
-            >
-              Explore Menu
-            </button>
 
-            <NuxtLink
-              to="/contact"
-              class="inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-6 sm:px-7 py-3 sm:py-3.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-neutral-800 transition hover:border-[#17362D] hover:text-[#17362D]"
-            >
-              <span>Book a Table</span>
-            </NuxtLink>
-          </div>
         </div>
 
         <!-- Right Hero Dish Visual -->
@@ -243,29 +297,27 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- Forest Green Feature Strip -->
-    <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <!-- <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
       <div class="grid gap-5 sm:gap-6 rounded-3xl bg-[#17362D] px-5 py-6 sm:px-6 sm:py-7 text-white shadow-lg sm:grid-cols-2 lg:grid-cols-4 lg:px-10 lg:py-8">
         <div
           v-for="item in highlights"
           :key="item.title"
-          class="flex items-start gap-3.5 min-w-0"
+          class="flex items-start gap-3.5 min-w-0 items-center justify-center "
         >
           <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#D4AF37]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           </span>
-          <div class="min-w-0">
+          <div class="min-w-0 ">
             <h2 class="font-['Cinzel'] text-sm font-medium tracking-wide text-white">
               {{ item.title }}
             </h2>
-            <p class="mt-1 text-xs leading-relaxed text-white/75">
-              {{ item.desc }}
-            </p>
+  
           </div>
         </div>
       </div>
-    </section>
+    </section> -->
 
     <!-- About Our Kitchen & Orchard Section -->
     <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 md:py-24">
@@ -297,32 +349,6 @@ onBeforeUnmount(() => {
           <h2 class="font-['Cinzel'] text-3xl sm:text-4xl font-medium leading-tight text-neutral-900">
             Farm-to-Table Stories<br>in the Heart of Samlot
           </h2>
-          <p class="mt-4 text-sm sm:text-base leading-relaxed text-neutral-600">
-            At Samlot Diamond Resort, great food brings people together. Every morning our kitchen gathers seasonal herbs, golden milk fruit, and fresh produce from Samlot to create memorable mountain dining experiences.
-          </p>
-
-          <!-- Stats Row -->
-          <div class="mt-7 sm:mt-8 grid grid-cols-3 gap-3 sm:gap-4 border-y border-[#17362D]/12 py-5">
-            <div>
-              <p class="font-['Cinzel'] text-2xl sm:text-3xl font-semibold text-[#17362D]">100%</p>
-              <p class="mt-1 text-xs text-neutral-500">Fresh Local Farm</p>
-            </div>
-            <div>
-              <p class="font-['Cinzel'] text-2xl sm:text-3xl font-semibold text-[#17362D]">40+</p>
-              <p class="mt-1 text-xs text-neutral-500">Signature Dishes</p>
-            </div>
-            <div>
-              <p class="font-['Cinzel'] text-2xl sm:text-3xl font-semibold text-[#17362D]">4.9</p>
-              <p class="mt-1 text-xs text-neutral-500">Guest Rating</p>
-            </div>
-          </div>
-
-          <NuxtLink
-            to="/contact"
-            class="mt-7 sm:mt-8 inline-flex rounded-full bg-[#17362D] px-7 py-3 text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#D4AF37] shadow-sm transition hover:bg-[#1f473b]"
-          >
-            Reserve Your Table
-          </NuxtLink>
         </div>
       </div>
     </section>
@@ -336,9 +362,6 @@ onBeforeUnmount(() => {
         <h2 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl font-medium text-[#17362D]">
           Our Menu
         </h2>
-        <p class="mx-auto mt-3 max-w-xl text-sm text-neutral-600">
-          Prepared fresh daily with mountain herbs, seasonal produce, and authentic local flavors.
-        </p>
 
         <!-- Category Tabs -->
         <div class="mt-7 sm:mt-8 flex flex-wrap justify-center gap-2 sm:gap-2.5">
@@ -411,26 +434,68 @@ onBeforeUnmount(() => {
                 ${{ formatPrice(item.price) }}
               </span>
 
-              <div class="flex items-center gap-2 shrink-0">
-                <span
-                  v-if="getItemQty(item.id) > 0"
-                  class="rounded-full bg-[#17362D]/10 px-2 py-0.5 text-[11px] font-semibold text-[#17362D]"
-                >
-                  {{ getItemQty(item.id) }} in cart
-                </span>
-                <button
-                  type="button"
-                  :aria-label="`Add ${item.name} to cart`"
-                  @click="handleAddToCart(item)"
-                  :class="[
-                    'flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold transition',
-                    addedId === item.id
-                      ? 'bg-[#D4AF37] text-[#17362D]'
-                      : 'bg-[#17362D] text-white hover:bg-[#1f473b]'
-                  ]"
-                >
-                  {{ addedId === item.id ? '✓' : '+' }}
-                </button>
+<div class="flex items-center gap-2 shrink-0">
+  <!-- Quantity Number Stepper (shows once added to cart) -->
+  <div
+    v-if="getItemQty(item.id) > 0"
+    class="flex items-center rounded-full border border-[#17362D]/20 bg-[#FAF9F6] p-0.5"
+  >
+    <button
+      type="button"
+      :aria-label="`Decrease quantity of ${item.name}`"
+      @click="decrementItem(item)"
+      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-sm font-bold text-[#17362D] transition hover:bg-[#17362D]/10"
+    >
+      −
+    </button>
+
+    <input
+      type="number"
+      min="0"
+      max="999"
+      inputmode="numeric"
+      :value="getItemQty(item.id)"
+      :aria-label="`Quantity for ${item.name}`"
+      @change="handleQtyInput(item, $event)"
+      class="w-10 bg-transparent text-center text-xs font-bold text-[#17362D] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+    >
+
+    <button
+      type="button"
+      :aria-label="`Increase quantity of ${item.name}`"
+      @click="incrementItem(item)"
+      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-sm font-bold text-[#17362D] transition hover:bg-[#17362D]/10"
+    >
+      +
+    </button>
+  </div>
+
+              <!-- Quick Add Button (when qty is 0) -->
+              <button
+                v-else
+                type="button"
+                :aria-label="`Add ${item.name} to cart`"
+                @click="handleAddToCart(item)"
+                :class="[
+                  'flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold transition',
+                  addedId === item.id
+                    ? 'bg-[#D4AF37] text-[#17362D]'
+                    : 'bg-[#17362D] text-white hover:bg-[#1f473b]',
+                ]"
+              >
+                {{ addedId === item.id ? '✓' : '+' }}
+              </button>
+
+              <!-- Fast Order Button -->
+              <button
+                type="button"
+                :aria-label="`Fast order ${item.name}`"
+                @click="handleFastOrder(item)"
+                class="h-8 cursor-pointer rounded-full bg-[#D4AF37] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#17362D] transition hover:bg-[#c89c2b]"
+              >
+                Order
+              </button>
+
               </div>
             </div>
           </div>

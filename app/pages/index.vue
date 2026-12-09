@@ -16,7 +16,7 @@ onMounted(() => {
     <HomeHeroSection />
     <HomeResortView />
     <HomeOurFood />
-    <HomeRoomSection
-    <FarmPage />
+    <HomeRoomSection />
+
   </div>
 </template>

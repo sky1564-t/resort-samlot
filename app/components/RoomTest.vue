@@ -3,13 +3,14 @@
 import type { Room } from '~/types/room'
 
 useHead({
-  title: 'Rooms & Suites | Samlot Diamond Resort'
+  title: 'Rooms & Suites | Samlot Diamond Resort',
 })
 
 const router = useRouter()
 const route = useRoute()
 const { getRooms, getHeroByPage } = useApi()
-const { items: cartItems, addItem, initCart } = useCart()
+const cart = useCart()
+const { items: cartItems, addItem, initCart } = cart
 
 const addedRoomId = ref<number | string | null>(null)
 const datePickerRoomId = ref<number | string | null>(null)
@@ -64,7 +65,7 @@ const addOns = [
   { id: 'bbq', label: 'Mountain Sunset BBQ', price: 18 },
   { id: 'breakfast', label: 'Morning Cloud Breakfast', price: 8 },
   { id: 'fruit', label: 'Golden Milk Fruit Basket', price: 12 },
-  { id: 'romantic', label: 'Romantic Event Setup', price: 25 }
+  { id: 'romantic', label: 'Romantic Event Setup', price: 25 },
 ]
 
 const selectedAddOns = ref<string[]>([])
@@ -133,6 +134,36 @@ watch(
   }
 )
 
+const getStayCartId = (room: Room) => `stay-${room.id}`
+
+const getMaxRoomUnits = (room: Room) =>
+  Math.max(1, Number(room.total_rooms) || 20)
+
+const findRoomCartEntry = (room: Room) => {
+  const stayId = getStayCartId(room)
+  return (
+    cartItems.value.find(
+      (i: any) =>
+        i.id === stayId &&
+        i.checkIn === searchForm.checkIn &&
+        i.checkOut === searchForm.checkOut
+    ) || cartItems.value.find((i: any) => i.id === stayId)
+  )
+}
+
+const getRoomCartQty = (room: Room) =>
+  cartItems.value
+    .filter((i: any) => i.id === getStayCartId(room))
+    .reduce((sum: number, i: any) => sum + (Number(i.quantity) || 0), 0)
+
+const flashRoomAdded = (roomId: number | string) => {
+  addedRoomId.value = roomId
+  if (addedTimer) clearTimeout(addedTimer)
+  addedTimer = setTimeout(() => {
+    addedRoomId.value = null
+  }, 900)
+}
+
 const openCartDateCheck = (room: Room) => {
   cardDateError.value = ''
   if (!searchForm.checkIn) searchForm.checkIn = today
@@ -164,8 +195,14 @@ const confirmAddRoomToCart = (room: Room) => {
     return
   }
 
+  const maxUnits = getMaxRoomUnits(room)
+  if (getRoomCartQty(room) >= maxUnits) {
+    cardDateError.value = `Only ${maxUnits} unit(s) available for ${room.name}.`
+    return
+  }
+
   addItem({
-    id: `stay-${room.id}`,
+    id: getStayCartId(room),
     name: room.name,
     price: Number(room.price_per_night),
     image: room.cover_image || '/picture/cam2.jpg',
@@ -177,11 +214,68 @@ const confirmAddRoomToCart = (room: Room) => {
   })
 
   datePickerRoomId.value = null
-  addedRoomId.value = room.id
-  if (addedTimer) clearTimeout(addedTimer)
-  addedTimer = setTimeout(() => {
-    addedRoomId.value = null
-  }, 900)
+  flashRoomAdded(room.id)
+}
+
+const setRoomCartQty = (room: Room, nextQty: number) => {
+  const cartApi = cart as Record<string, any>
+  const maxUnits = getMaxRoomUnits(room)
+  const safeQty = Math.min(maxUnits, Math.floor(Number(nextQty) || 0))
+  const stayId = getStayCartId(room)
+  const existing: any = findRoomCartEntry(room)
+
+  if (safeQty <= 0) {
+    if (!existing) return
+    if (typeof cartApi.removeItem === 'function') {
+      cartApi.removeItem(existing.id, 'stay')
+    } else if (typeof cartApi.updateQuantity === 'function') {
+      cartApi.updateQuantity(existing.id, 0, 'stay')
+    } else {
+      cartItems.value = cartItems.value.filter((i: any) => i.id !== stayId)
+    }
+    return
+  }
+
+  if (!existing) {
+    openCartDateCheck(room)
+    return
+  }
+
+  if (typeof cartApi.updateQuantity === 'function') {
+    cartApi.updateQuantity(existing.id, safeQty, 'stay')
+  } else if (typeof cartApi.setQuantity === 'function') {
+    cartApi.setQuantity(existing.id, safeQty, 'stay')
+  } else {
+    existing.quantity = safeQty
+  }
+}
+
+const incrementRoomQty = (room: Room) => {
+  const current = getRoomCartQty(room)
+  if (current === 0) {
+    openCartDateCheck(room)
+    return
+  }
+  setRoomCartQty(room, current + 1)
+}
+
+const decrementRoomQty = (room: Room) => {
+  const current = getRoomCartQty(room)
+  setRoomCartQty(room, current - 1)
+}
+
+const handleRoomQtyInput = (room: Room, event: Event) => {
+  const input = event.target as HTMLInputElement
+  const parsed = Number.parseInt(input.value, 10)
+
+  if (Number.isNaN(parsed) || parsed <= 0) {
+    setRoomCartQty(room, 0)
+    return
+  }
+
+  const clamped = Math.min(getMaxRoomUnits(room), parsed)
+  input.value = String(clamped)
+  setRoomCartQty(room, clamped)
 }
 
 const handleCheckAvailability = () => {
@@ -191,8 +285,8 @@ const handleCheckAvailability = () => {
       checkIn: searchForm.checkIn,
       checkOut: searchForm.checkOut,
       guests: searchForm.guests,
-      ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {})
-    }
+      ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {}),
+    },
   })
 }
 
@@ -203,14 +297,9 @@ const getRoomBookingLink = (room: Room) => ({
     checkIn: searchForm.checkIn,
     checkOut: searchForm.checkOut,
     guests: searchForm.guests,
-    ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {})
-  }
+    ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {}),
+  },
 })
-
-const getRoomCartQty = (room: Room) =>
-  cartItems.value
-    .filter((i) => i.id === `stay-${room.id}`)
-    .reduce((sum, i) => sum + i.quantity, 0)
 
 const formatRoomMeta = (room: Room) => {
   const parts: string[] = []
@@ -231,7 +320,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-gradient-to-b from-white via-[#EFF3EE] to-[#DCE4DC] pt-28 md:pt-32 pb-16 md:pb-24 font-['Inter',sans-serif] text-neutral-900">
+  <div class="min-h-screen bg-white font-['Inter',sans-serif] text-neutral-900">
     <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <!-- Our Rooms Section Header -->
       <div class="mb-10 text-center">
@@ -241,12 +330,9 @@ onBeforeUnmount(() => {
         <h2 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl font-medium text-[#17362D]">
           {{ hero?.title || 'Our Rooms' }}
         </h2>
-        <p class="mx-auto mt-3 max-w-xl text-sm text-neutral-600">
-          {{ hero?.description || 'Surrounded by Samlot hills, mist, and organic orchards for a peaceful stay.' }}
-        </p>
 
         <!-- Category Pill Filter Bar -->
-        <div class="mt-8 flex flex-wrap justify-center gap-2.5">
+        <!-- <div class="mt-8 flex flex-wrap justify-center gap-2.5">
           <button
             v-for="tab in filterTabs"
             :key="tab.key"
@@ -261,7 +347,7 @@ onBeforeUnmount(() => {
           >
             {{ tab.label }}
           </button>
-        </div>
+        </div> -->
       </div>
 
       <!-- Loading Skeleton -->
@@ -318,24 +404,62 @@ onBeforeUnmount(() => {
               </NuxtLink>
               <span v-else class="text-xs text-neutral-400">Available</span>
 
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 shrink-0">
+                <!-- Room Quantity Number Stepper (shows once room is in cart) -->
+                <div
+                  v-if="getRoomCartQty(room) > 0"
+                  class="flex items-center rounded-full border border-[#17362D]/20 bg-[#FAF9F6] p-0.5"
+                >
+                  <button
+                    type="button"
+                    :aria-label="`Decrease rooms for ${room.name}`"
+                    @click="decrementRoomQty(room)"
+                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-sm font-bold text-[#17362D] transition hover:bg-[#17362D]/10"
+                  >
+                    −
+                  </button>
+
+                  <input
+                    type="number"
+                    min="0"
+                    :max="getMaxRoomUnits(room)"
+                    inputmode="numeric"
+                    :value="getRoomCartQty(room)"
+                    :aria-label="`Number of rooms for ${room.name}`"
+                    @change="handleRoomQtyInput(room, $event)"
+                    class="w-10 bg-transparent text-center text-xs font-bold text-[#17362D] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  >
+
+                  <button
+                    type="button"
+                    :aria-label="`Increase rooms for ${room.name}`"
+                    :disabled="getRoomCartQty(room) >= getMaxRoomUnits(room)"
+                    @click="incrementRoomQty(room)"
+                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-sm font-bold text-[#17362D] transition hover:bg-[#17362D]/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
+
+                <!-- Add to Cart Button (opens date check when qty is 0) -->
                 <button
+                  v-else
                   type="button"
                   @click="openCartDateCheck(room)"
-                  class="cursor-pointer rounded-full border border-[#17362D]/25 bg-neutral-50 px-3.5 py-1.5 text-xs font-medium text-[#17362D] transition hover:border-[#17362D] hover:bg-neutral-100"
-                >
-                  {{
+                  :class="[
+                    'cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
                     addedRoomId === room.id
-                      ? '✓ Added'
-                      : getRoomCartQty(room) > 0
-                        ? `Add Cart (${getRoomCartQty(room)})`
-                        : 'Add to Cart'
-                  }}
+                      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#17362D]'
+                      : 'border-[#17362D]/25 bg-[#FAF9F6] text-[#17362D] hover:border-[#17362D] hover:bg-white',
+                  ]"
+                >
+                  {{ addedRoomId === room.id ? '✓ Added' : '+ Add to Cart' }}
                 </button>
 
+                <!-- Book Now Button -->
                 <NuxtLink
                   :to="getRoomBookingLink(room)"
-                  class="rounded-full bg-[#17362D] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#1f473b]"
+                  class="rounded-full bg-[#17362D] px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shadow-xs transition hover:bg-[#1f473b]"
                 >
                   Book Now
                 </NuxtLink>
@@ -349,20 +473,7 @@ onBeforeUnmount(() => {
         No rooms available in this category right now.
       </p>
 
-      <!-- 100% All-Weather Comfort Guarantee Banner -->
-      <div class="mt-8 rounded-2xl bg-[#10373F] px-6 py-4 text-center text-white shadow-lg">
-        <div class="flex flex-wrap items-center justify-center gap-3">
-          <span class="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8A45D]/20 text-[#D4AF37]">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4" />
-            </svg>
-          </span>
-          <p class="font-['Cinzel'] text-sm sm:text-base md:text-lg tracking-wide text-white/95">
-            100% All-Weather Comfort Guarantee — The Mountain Sanctuary Lodge
-          </p>
-        </div>
-      </div>
+
     </section>
 
     <!-- Check Date Popup Modal (Using ResortDatePicker Calendar) -->

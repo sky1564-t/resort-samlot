@@ -24,12 +24,12 @@ const images = {
 
 <template>
   <section
-    :class="isNight ? 'bg-[#121413] text-gray-100' : 'bg-[#f9f8f6] text-gray-900'"
-    class="relative w-full pb-24 md:pb-32 transition-colors duration-1000 font-['Inter',sans-serif]"
+    :class="isNight ? 'bg-[#121413] text-gray-100' : 'bg-white text-gray-900'"
+    class="relative w-full px-4 transition-colors duration-1000 font-['Inter',sans-serif]"
   >
     <!-- Day / Night Toggle -->
     <div
-      class="flex justify-end px-4 sm:px-6 lg:px-8 pt-6 md:pt-8"
+      class="flex justify-end px-4 sm:px-6 lg:px-8 "
     >
       <div
         class="z-30 flex items-center gap-3 rounded-full border border-gray-500/30 bg-white/10 px-4 py-2 backdrop-blur-md"
@@ -78,7 +78,7 @@ const images = {
       </div>
 
       <div class="relative ml-auto mt-10 md:-mt-8 md:w-3/4">
-        <div class="grid grid-cols-3 items-end gap-2 sm:gap-3 md:gap-4">
+        <div class="grid grid-cols-3 items-end gap-2 sm:gap-3 md:gap-4 pt-4">
           <div class="relative aspect-[3/4] overflow-hidden rounded-xl">
             <img
               :src="images.day.collage1"

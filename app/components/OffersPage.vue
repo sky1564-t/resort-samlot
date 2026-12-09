@@ -187,7 +187,7 @@ const scrollToOffers = () => {
 </script>
 
 <template>
-  <section class="bg-[#FAF9F6] py-16 md:py-24 font-['Inter',sans-serif] text-neutral-900">
+  <section class="bg-white py-16 md:py-24 font-['Inter',sans-serif] text-neutral-900">
     <!-- Split Editorial Hero -->
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-12 md:pb-16">
       <div class="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
@@ -225,27 +225,9 @@ const scrollToOffers = () => {
             {{ hero?.title || 'Elevate Your Stay & Dining' }}
           </h2>
 
-          <p class="mt-5 max-w-lg text-sm leading-relaxed text-neutral-600 sm:text-base">
-            {{ hero?.description || 'Pair your mountain tent or homestay cabin with Ankhusa farm-to-table dining sets and seasonal orchard privileges.' }}
-          </p>
 
-          <div class="mt-8 flex flex-wrap items-center gap-3.5">
-            <button
-              type="button"
-              @click="scrollToOffers"
-              class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#17362D] px-7 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#1f473b]"
-            >
-              <span>Explore Offers</span>
-              <span>→</span>
-            </button>
 
-            <NuxtLink
-              to="/restaurant"
-              class="inline-flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-7 py-3.5 text-sm font-semibold text-neutral-800 transition hover:border-[#17362D] hover:text-[#17362D]"
-            >
-              View Full Menu
-            </NuxtLink>
-          </div>
+
         </div>
       </div>
 
@@ -260,7 +242,7 @@ const scrollToOffers = () => {
             <span class="text-sm font-bold text-neutral-900">4.9</span>
           </div>
           <p class="mt-3 text-sm leading-relaxed text-neutral-600">
-            “Seamless stay and Ankhusa dining sets with direct-booking savings!”
+            “Relaxing stay and resort dining sets with direct-booking savings!”
           </p>
         </div>
 
