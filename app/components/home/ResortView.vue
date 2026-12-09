@@ -25,7 +25,7 @@ const images = {
 <template>
   <section
     :class="isNight ? 'bg-[#121413] text-gray-100' : 'bg-white text-gray-900'"
-    class="relative w-full px-4 transition-colors duration-1000 font-['Inter',sans-serif]"
+    class="relative w-full px-4 pt-4 transition-colors duration-1000 font-['Inter',sans-serif]"
   >
     <!-- Day / Night Toggle -->
     <div
