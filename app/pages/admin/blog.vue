@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { BlogPost } from '~/types/blog'
+import type { PaginatedResponse } from '~/composables/useApi'
 
 definePageMeta({
   layout: 'admin',
@@ -10,21 +11,15 @@ definePageMeta({
 })
 
 const { client } = useApi()
-const { createBlog, updateBlog, deleteBlog } = useBlogs()
 
 const { data: posts, pending, refresh } = await useAsyncData<BlogPost[]>(
   'admin-blog-posts',
   async () => {
     try {
-      const res: any = await client('/cms/blog/', { query: { all: 'true' } })
-      return Array.isArray(res) ? res : (res?.results || [])
+      const posts = await client<BlogPost[] | PaginatedResponse<BlogPost>>('/blog/')
+      return Array.isArray(posts) ? posts : posts.results
     } catch {
-      try {
-        const res: any = await client('/blog/')
-        return Array.isArray(res) ? res : (res?.results || [])
-      } catch {
-        return []
-      }
+      return []
     }
   },
   { default: () => [] }
@@ -32,7 +27,6 @@ const { data: posts, pending, refresh } = await useAsyncData<BlogPost[]>(
 
 const showModal = ref(false)
 const saving = ref(false)
-const editingId = ref<number | string | null>(null)
 const editingSlug = ref<string | null>(null)
 const errorMessage = ref('')
 
@@ -53,7 +47,6 @@ const revokePreview = () => {
 
 const openCreateModal = () => {
   revokePreview()
-  editingId.value = null
   editingSlug.value = null
   form.title = ''
   form.excerpt = ''
@@ -67,7 +60,6 @@ const openCreateModal = () => {
 
 const openEditModal = (post: BlogPost) => {
   revokePreview()
-  editingId.value = post.id ?? null
   editingSlug.value = post.slug
   form.title = post.title
   form.excerpt = post.excerpt || ''
@@ -120,10 +112,10 @@ const handleSubmit = async () => {
 
   saving.value = true
   try {
-    if (editingId.value !== null || editingSlug.value) {
-      await updateBlog(editingId.value ?? String(editingSlug.value), formData)
+    if (editingSlug.value) {
+      await client(`/blog/${encodeURIComponent(editingSlug.value)}/`, { method: 'PATCH', body: formData })
     } else {
-      await createBlog(formData)
+      await client('/blog/', { method: 'POST', body: formData })
     }
     showModal.value = false
     await refresh()
@@ -137,7 +129,7 @@ const handleSubmit = async () => {
 const handleDelete = async (post: BlogPost) => {
   if (!confirm(`Delete article "${post.title}"?`)) return
   try {
-    await deleteBlog(post.id ?? post.slug)
+    await client(`/blog/${encodeURIComponent(post.slug)}/`, { method: 'DELETE' })
     await refresh()
   } catch (err: any) {
     alert(extractErrorMessage(err))

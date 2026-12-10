@@ -4,7 +4,7 @@ Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduct
 
 ## Setup
 
-Make sure to install dependencies:
+Copy `.env.example` to `.env`, then install dependencies:
 
 ```bash
 # npm
@@ -37,6 +37,9 @@ yarn dev
 # bun
 bun run dev
 ```
+
+The local frontend sends API requests to the Django backend at
+`http://127.0.0.1:8000/api`.
 
 ## clean generated files
 
