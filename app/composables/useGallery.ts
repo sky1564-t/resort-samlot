@@ -1,5 +1,6 @@
 // app/composables/useGallery.ts
 import galleryBundled from '~/assets/gallery-bundled.json'
+import type { GalleryVariant } from '~/types/gallery'
 
 export type GalleryCategory = 'all' | 'clouds' | 'orchards' | 'stays' | 'video'
 export type MediaCategory = Exclude<GalleryCategory, 'all' | 'video'>
@@ -11,6 +12,7 @@ export interface GalleryMediaItem {
   title: string
   category?: MediaCategory
   thumbnail?: string
+  variants?: GalleryVariant[]
   poster?: string
 }
 
@@ -183,6 +185,9 @@ export const useGallery = () => {
             category: inferCategory(title, row?.category),
             thumbnail: type === 'image' && normalized.startsWith('/picture/')
               ? getBundledThumbnail(normalized.slice('/picture/'.length))
+              : undefined,
+            variants: type === 'image' && row.processing_status === 'ready' && Array.isArray(row.variants)
+              ? row.variants
               : undefined,
             poster: type === 'video'
               ? normalizeMediaUrl(row?.poster_url) || bundledPosters[stripQuery(src)]

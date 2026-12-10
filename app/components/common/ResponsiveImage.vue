@@ -16,6 +16,7 @@ const props = withDefaults(defineProps<{
   sourceWidth?: number
   fallback?: string
   fallbackWidth?: number
+  variants?: { url: string, width: number }[]
 }>(), { quality: 82 })
 
 const emit = defineEmits<{ load: [] }>()
@@ -42,6 +43,9 @@ const sourceWidth = computed(() => source.value === primary.value ? props.source
 const candidates = computed(() => {
   const path = source.value
   if (originalOnly.value || !props.sizes || !path) return []
+
+  // api variants belong to the primary image only.
+  if (path === primary.value && props.variants?.length) return props.variants
 
   // bundled variants are ready to serve without runtime image processing.
   if (staticVariants[path]) return staticVariants[path]
@@ -71,7 +75,7 @@ function onError() {
   originalOnly.value = false
 }
 
-watch([primary, fallback], () => {
+watch([primary, fallback, () => props.variants], () => {
   failed.value = []
   originalOnly.value = false
 })

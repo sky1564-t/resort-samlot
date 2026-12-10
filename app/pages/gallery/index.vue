@@ -189,6 +189,7 @@ onUnmounted(() => {
                 <ResponsiveImage
                   v-if="entry.item.type === 'image'"
                   :src="entry.item.thumbnail || entry.item.src"
+                  :variants="entry.item.variants"
                   :fallback="entry.item.src"
                   :sizes="GALLERY_TILE_SIZES"
                   :alt="entry.item.title"
@@ -307,6 +308,7 @@ onUnmounted(() => {
                 <ResponsiveImage
                   v-if="media.item.type === 'image'"
                   :src="media.item.thumbnail || media.item.src"
+                  :variants="media.item.variants"
                   :fallback="media.item.src"
                   :sizes="GALLERY_TILE_SIZES"
                   :alt="media.item.title"

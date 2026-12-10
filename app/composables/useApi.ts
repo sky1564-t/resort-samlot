@@ -404,6 +404,10 @@ export const useApi = () => {
       return unwrapList(res)
     },
 
+    getGalleryItem(id: number): Promise<GalleryImage> {
+      return client<GalleryImage>(`/gallery/${id}/`)
+    },
+
     uploadGalleryImage(formData: FormData): Promise<GalleryImage> {
       return client<GalleryImage>('/gallery/', {
         method: 'POST',

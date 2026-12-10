@@ -149,6 +149,7 @@ onUnmounted(() => {
             <ResponsiveImage
               v-if="entry.item.type === 'image'"
               :src="entry.item.thumbnail || entry.item.src"
+              :variants="entry.item.variants"
               :fallback="entry.item.src"
               :sizes="GALLERY_TILE_SIZES"
               :alt="entry.item.title"
