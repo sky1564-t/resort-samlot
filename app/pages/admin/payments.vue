@@ -25,17 +25,7 @@ interface PaymentRecord {
   updated_at: string
 }
 
-const R2_URL = 'https://pub-0c542abde828459785e3d8da1a74270d.r2.dev'
-const { getPayments, verifyPayment } = useApi()
-
-const normalizeReceiptUrl = (raw: unknown): string => {
-  if (!raw || typeof raw !== 'string') return ''
-  let url = raw.trim()
-  while (url.startsWith('https://https://')) url = url.replace('https://https://', 'https://')
-  while (url.startsWith('http://https://')) url = url.replace('http://https://', 'https://')
-  if (/^https?:\/\//i.test(url)) return url
-  return `${R2_URL}/${url.replace(/^\/+/, '')}`
-}
+const { client, getPayments, verifyPayment } = useApi()
 
 const statusFilter = ref<'all' | 'pending' | 'paid' | 'failed' | 'refunded'>('all')
 const methodFilter = ref<'all' | 'khqr' | 'bank_transfer' | 'cash' | 'card'>('all')
@@ -49,11 +39,7 @@ const { data: payments, pending, refresh } = await useAsyncData<PaymentRecord[]>
         status: statusFilter.value,
         method: methodFilter.value,
       })
-      const list = Array.isArray(res) ? res : (res?.results || [])
-      return list.map((row: any) => ({
-        ...row,
-        receipt: normalizeReceiptUrl(row?.receipt),
-      }))
+      return Array.isArray(res) ? res : (res?.results || [])
     } catch {
       return []
     }
@@ -89,8 +75,36 @@ const stats = computed(() => {
 
 const processingId = ref<number | null>(null)
 const selectedReceipt = ref<PaymentRecord | null>(null)
+const receiptPreview = ref('')
+const receiptLoading = ref(false)
+const receiptError = ref(false)
 const statusMessage = ref('')
 const errorMessage = ref('')
+
+// fetch private bytes with the staff session and release the local preview.
+watch(selectedReceipt, async (payment, _, onCleanup) => {
+  let current = true
+  let preview = ''
+  onCleanup(() => {
+    current = false
+    if (preview) URL.revokeObjectURL(preview)
+  })
+  receiptPreview.value = ''
+  receiptError.value = false
+  receiptLoading.value = Boolean(payment)
+  if (!payment) return
+  try {
+    const bytes = await client<Blob>(`/payments/${payment.id}/receipt/`, { responseType: 'blob' })
+    if (current) {
+      preview = URL.createObjectURL(bytes)
+      receiptPreview.value = preview
+    }
+  } catch {
+    if (current) receiptError.value = true
+  } finally {
+    if (current) receiptLoading.value = false
+  }
+})
 
 const formatAmount = (amount: string | number, currency: 'USD' | 'KHR') => {
   const num = Number(amount || 0)
@@ -378,11 +392,13 @@ const handleVerify = async (payment: PaymentRecord, newStatus: 'paid' | 'failed'
 
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
           <img
-            v-if="selectedReceipt.receipt"
-            :src="selectedReceipt.receipt"
+            v-if="receiptPreview"
+            :src="receiptPreview"
             alt="Payment Receipt"
             class="max-h-[60vh] w-full object-contain"
           />
+          <p v-else-if="receiptLoading" class="p-4 text-sm">Loading receipt…</p>
+          <p v-else-if="receiptError" class="p-4 text-sm">Could not load receipt.</p>
         </div>
 
         <p v-if="selectedReceipt.note" class="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
