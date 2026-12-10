@@ -267,7 +267,7 @@ const mapApiRow = (row: any, idx: number): AdminGalleryRecord | null => {
   const rawSrc =
     row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
   const normalized = normalizeMediaUrl(rawSrc)
-  if (!normalized) return null
+  if (!normalized && !(row?.media_type === 'video' && row?.processing_status)) return null
 
   const addedAt = row?.updated_at || row?.created_at || row?.uploaded_at || new Date().toISOString()
   const type = detectMediaType(normalized, row?.type || row?.media_type)
@@ -376,7 +376,7 @@ const handleAddQueuedMedia = async () => {
         poster: normalizeMediaUrl(created?.poster_url) || undefined,
       }
 
-      if (record.src && !record.src.startsWith('blob:')) {
+      if (record.processingStatus || (record.src && !record.src.startsWith('blob:'))) {
         apiMedia.value = [record, ...apiMedia.value.filter((x) => x.id !== record.id)]
       }
       pushToHistory(record)
@@ -420,12 +420,12 @@ const handleAddQueuedMedia = async () => {
 const stripQuery = (url: string) => url.split('?')[0]
 
 const allLibraryItems = computed<AdminGalleryRecord[]>(() => {
-  const apiOnly = apiMedia.value.filter((item) => Boolean(item.src))
+  const apiOnly = apiMedia.value.filter((item) => Boolean(item.src || item.processingStatus))
   const combined = [...apiOnly, ...seedMedia]
   const seen = new Set<string>()
   return combined.filter((item) => {
-    const key = `${item.type}:${stripQuery(item.src)}`
-    if (!item.src || seen.has(key)) return false
+    const key = item.src ? `${item.type}:${stripQuery(item.src)}` : `pending:${item.id}`
+    if (seen.has(key)) return false
     seen.add(key)
     return true
   })
@@ -469,6 +469,7 @@ async function refreshProcessing() {
       if (current) {
         current.processingStatus = result.processing_status
         current.poster = normalizeMediaUrl(result.poster_url) || undefined
+        if (current.type === 'video') current.src = normalizeMediaUrl(result.media_url)
       }
     }))
   } finally {
@@ -878,7 +879,7 @@ const inputClass =
             v-for="item in displayedLibraryItems"
             :key="item.id"
             type="button"
-            @click="previewTarget = item"
+            @click="item.src && (previewTarget = item)"
             class="group relative rounded-2xl overflow-hidden border border-[#17362D]/10 bg-white text-left hover:border-[#C8A45D] shadow-xs transition-all cursor-pointer"
           >
             <div class="relative aspect-video w-full overflow-hidden bg-neutral-950">
@@ -891,7 +892,7 @@ const inputClass =
                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
               <GalleryVideoTile
-                v-else
+                v-else-if="item.src"
                 :key="item.src"
                 :src="item.src"
                 :poster="item.poster"
