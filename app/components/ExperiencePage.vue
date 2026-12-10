@@ -1,5 +1,6 @@
 <!-- app/pages/experiences/index.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import { ref, computed } from 'vue'
 import type { Experience } from '~/types/experience'
 
@@ -9,7 +10,7 @@ useHead({
 
 const { getExperiences, getHeroByPage } = useApi()
 
-const defaultExperiences = [
+const defaultExperiences: Pick<Experience, 'title' | 'image' | 'description' | 'image_variants'>[] = [
   {
     title: 'Nature Retreat',
     image: '/picture/31.jpg',
@@ -88,6 +89,11 @@ const activeHeroImage = computed(() => {
   return slideImage || hero.value?.background_image || '/picture/h2.jpg'
 })
 
+const activeHeroVariants = computed(() => {
+  if (hero.value?.background_image === activeHeroImage.value) return hero.value?.image_variants
+  return heroSlides.value[activeSlide.value]?.image_variants
+})
+
 const spotlightItems = computed(() => experiences.value.slice(0, 3))
 
 const getOrdinalLabel = (index: number): string => {
@@ -103,11 +109,13 @@ const getOrdinalLabel = (index: number): string => {
   <div class="min-h-screen bg-[#0B1B20] font-['Inter',sans-serif] text-white">
     <!-- Full-Bleed Dark Editorial Hero -->
     <section class="relative flex min-h-[88vh] flex-col justify-between overflow-hidden">
-      <img
+      <ResponsiveImage
         :src="activeHeroImage"
+        :variants="activeHeroVariants"
+        sizes="100vw"
         alt="Samlot Guide"
         class="absolute inset-0 h-full w-full object-cover transition-all duration-700"
-      >
+      />
       <div class="absolute inset-0 bg-gradient-to-b from-[#0B1B20]/70 via-black/45 to-[#0B1B20]" />
 
       <!-- Top Category Strip -->
@@ -213,11 +221,13 @@ const getOrdinalLabel = (index: number): string => {
             :key="item.title"
             class="group relative h-[430px] overflow-hidden border border-white/15 bg-[#10252B]"
           >
-            <img
+            <ResponsiveImage
               :src="item.image"
+              :variants="item.image_variants"
+              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
               :alt="item.title"
               class="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-            >
+            />
             <div class="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent" />
 
             <div class="absolute inset-x-0 bottom-0 p-6 text-center">
@@ -275,11 +285,13 @@ const getOrdinalLabel = (index: number): string => {
             :key="thumb.title"
             class="relative aspect-[4/3] overflow-hidden border border-white/15 bg-[#0B1B20]"
           >
-            <img
+            <ResponsiveImage
               :src="thumb.image"
+              :variants="thumb.image_variants"
+              sizes="160px"
               :alt="thumb.title"
               class="h-full w-full object-cover"
-            >
+            />
             <div class="absolute inset-0 flex items-end bg-black/30 p-4">
               <span class="font-['Cinzel'] text-sm font-semibold text-white">
                 {{ thumb.title }}

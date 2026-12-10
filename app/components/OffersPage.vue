@@ -1,5 +1,6 @@
 <!-- app/components/OffersPage.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import { ref, computed } from 'vue'
 
 useHead({
@@ -9,6 +10,7 @@ useHead({
 type OfferScope = 'room' | 'menu' | 'combo'
 
 interface SpecialOffer {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   badge: string
@@ -195,11 +197,13 @@ const scrollToOffers = () => {
         <div class="relative mx-auto w-full max-w-md lg:max-w-none">
           <div class="relative overflow-hidden rounded-[2rem] border border-neutral-200/70 bg-white p-3 shadow-[0_24px_60px_-20px_rgba(23,54,45,0.2)]">
             <div class="relative aspect-[4/3] overflow-hidden rounded-[1.5rem] bg-neutral-100">
-              <img
+              <ResponsiveImage
                 :src="hero?.background_image || featuredOffer?.image || '/picture/38.jpg'"
+                :variants="hero?.background_image ? hero.image_variants : featuredOffer?.image_variants"
+                sizes="(min-width: 1024px) 50vw, 100vw"
                 :alt="hero?.title || 'Stays & Menu Offers'"
                 class="h-full w-full object-cover"
-              >
+              />
               <div class="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
             </div>
           </div>
@@ -365,11 +369,13 @@ const scrollToOffers = () => {
           class="group flex flex-col overflow-hidden rounded-3xl border border-neutral-200/80 bg-white shadow-[0_12px_35px_-12px_rgba(23,54,45,0.12)] transition duration-300 hover:-translate-y-1 hover:shadow-xl"
         >
           <div class="relative h-64 w-full overflow-hidden bg-neutral-100">
-            <img
+            <ResponsiveImage
               :src="offer.image"
+              :variants="offer.image_variants"
+              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
               :alt="offer.title"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            >
+            />
             <span
               class="absolute left-5 top-5 rounded-full bg-[#17362D] px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]"
             >

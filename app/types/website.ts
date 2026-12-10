@@ -15,6 +15,7 @@ export interface ContactInquiry {
 }
 
 export interface RestaurantItem {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   name: string
   category: 'breakfast' | 'khmer' | 'western' | 'drinks' | 'dessert'
@@ -28,6 +29,7 @@ export interface RestaurantItem {
 }
 
 export interface SpecialOffer {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   badge: string
@@ -41,6 +43,7 @@ export interface SpecialOffer {
 }
 
 export interface ResortEvent {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   category: string

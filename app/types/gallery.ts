@@ -10,6 +10,7 @@ export interface GalleryVariant {
 }
 
 export interface GalleryImage {
+  image_variants?: GalleryVariant[]
   id: number
   title: string
   description?: string

@@ -215,6 +215,7 @@ onBeforeUnmount(() => {
     <div class="absolute inset-0 overflow-hidden bg-black">
       <ResponsiveImage
         :src="heroImage"
+        :variants="hero?.image_variants"
         :alt="hero?.title || 'Samlot Diamond Resort'"
         :sizes="heroSizes"
         :fallback="fallbackImage"

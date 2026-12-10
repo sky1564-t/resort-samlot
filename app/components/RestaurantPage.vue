@@ -1,5 +1,6 @@
 <!-- app/pages/restaurant.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
 useHead({
@@ -14,6 +15,7 @@ type MenuCategory =
   | 'beverage'
 
 interface RestaurantItem {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   name: string
   category: MenuCategory | string
@@ -232,11 +234,13 @@ onBeforeUnmount(() => {
         <!-- Right Hero Dish Visual -->
         <div class="relative min-w-0">
           <div class="aspect-[4/3] w-full overflow-hidden rounded-[2rem] bg-white p-2 shadow-[0_24px_60px_-20px_rgba(23,54,45,0.22)] ring-1 ring-[#17362D]/10">
-            <img
+            <ResponsiveImage
               :src="heroImage"
+              :variants="hero?.image_variants"
+              sizes="(min-width: 1024px) 50vw, 100vw"
               :alt="hero?.title || 'Samlot Diamond Resort Signature Dish'"
               class="h-full w-full rounded-[1.6rem] object-cover"
-            >
+            />
           </div>
         </div>
       </div>
@@ -372,13 +376,15 @@ onBeforeUnmount(() => {
           class="group flex flex-col overflow-hidden rounded-2xl border border-[#17362D]/10 bg-white shadow-[0_10px_30px_-12px_rgba(23,54,45,0.10)] transition duration-300 hover:-translate-y-1 hover:shadow-lg"
         >
           <div class="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
-            <img
+            <ResponsiveImage
               :src="item.image || '/picture/f1.jpg'"
+              :variants="item.image_variants"
+              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
               :alt="item.name"
               loading="lazy"
               decoding="async"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            >
+            />
             <span
               v-if="item.is_featured"
               class="absolute left-3 top-3 rounded-full bg-[#D4AF37] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#17362D]"

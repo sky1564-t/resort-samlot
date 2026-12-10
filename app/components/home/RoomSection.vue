@@ -123,6 +123,7 @@ const formatMeta = (room: any) => {
           >
             <ResponsiveImage
               :src="room.cover_image || fallbackImage"
+              :variants="room.image_variants"
               :alt="room.name"
               :sizes="roomImageSizes"
               :fallback="fallbackImage"

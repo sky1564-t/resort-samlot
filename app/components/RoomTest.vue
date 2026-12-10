@@ -288,6 +288,7 @@ onBeforeUnmount(() => {
           >
             <ResponsiveImage
               :src="room.cover_image || '/picture/cam2.jpg'"
+              :variants="room.image_variants"
               :alt="room.name"
               :sizes="roomImageSizes"
               fallback="/picture/cam2.jpg"
@@ -380,8 +381,10 @@ onBeforeUnmount(() => {
           <!-- Modal Header -->
           <div class="flex items-start justify-between gap-4 border-b border-neutral-200/80 pb-4">
             <div class="flex items-center gap-3.5">
-              <img
+              <ResponsiveImage
                 :src="activeDateRoom.cover_image || '/picture/cam2.jpg'"
+                :variants="activeDateRoom.image_variants"
+                sizes="64px"
                 :alt="activeDateRoom.name"
                 class="h-14 w-16 rounded-xl object-cover bg-neutral-200"
               />

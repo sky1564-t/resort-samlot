@@ -1,5 +1,6 @@
 <!-- app/components/OurFood.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import { ref, computed } from 'vue'
 import type { GalleryImage } from '~/types/gallery'
 
@@ -30,7 +31,8 @@ const { data: foodItems, pending } = await useAsyncData<Array<GalleryImage & { i
         .sort((a: any, b: any) => (a?.order ?? 0) - (b?.order ?? 0))
         .map((item: any) => ({
           ...item,
-          image: normalizeImageUrl(item?.url || item?.media_url || item?.image)
+          image_variants: item.image_variants,
+          image: normalizeImageUrl(item?.image || item?.url || item?.media_url)
         }))
         .filter((item: any) => Boolean(item.image))
     } catch {
@@ -73,8 +75,10 @@ const mobileItems = computed(() =>
             :key="item.id"
             class="takeaway-strip group relative cursor-pointer overflow-hidden border-r border-white/5 last:border-r-0"
           >
-            <img
+            <ResponsiveImage
               :src="item.image || undefined"
+              :variants="item.image_variants"
+              sizes="(min-width: 768px) 33vw, 85vw"
               :alt="item.title || 'Food Resort'"
               loading="lazy"
               decoding="async"
@@ -95,8 +99,10 @@ const mobileItems = computed(() =>
               :key="item.id"
               class="relative aspect-[3/4] sm:aspect-[4/5] rounded-xl sm:rounded-2xl overflow-hidden group cursor-pointer bg-neutral-900 shadow-sm"
             >
-              <img
+              <ResponsiveImage
                 :src="item.image || undefined"
+                :variants="item.image_variants"
+                sizes="(min-width: 768px) 33vw, 85vw"
                 :alt="item.title || 'Food Resort'"
                 loading="lazy"
                 decoding="async"

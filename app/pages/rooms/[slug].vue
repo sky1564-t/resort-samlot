@@ -1,5 +1,6 @@
 <!-- app/pages/rooms/[slug].vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { Room } from '~/types/room'
 
 const api = useApi()
@@ -116,13 +117,15 @@ const amenityList = computed(() => {
                 v-if="room.images && room.images.length"
                 class="mt-14 grid gap-4 md:grid-cols-2"
               >
-                <img
+                <ResponsiveImage
                   v-for="image in room.images"
                   :key="image.id"
                   :src="image.image"
+                  :variants="image.image_variants"
+                  sizes="(min-width: 1024px) 30vw, (min-width: 768px) 50vw, 100vw"
                   :alt="image.caption || room.name"
                   class="h-[280px] w-full rounded-2xl object-cover"
-                >
+                />
               </div>
 
               <!-- Amenities -->

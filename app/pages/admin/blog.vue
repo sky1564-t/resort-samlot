@@ -1,5 +1,6 @@
 <!-- app/pages/admin/blog/index.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { BlogPost } from '~/types/blog'
 
 definePageMeta({
@@ -173,12 +174,14 @@ onUnmounted(revokePreview)
         class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
       >
         <div class="relative h-44 bg-slate-100">
-          <img
+          <ResponsiveImage
             v-if="post.featured_image"
             :src="post.featured_image"
+            :variants="post.image_variants"
+            sizes="96px"
             :alt="post.title"
             class="h-full w-full object-cover"
-          >
+          />
           <span
             :class="[
               'absolute right-3 top-3 rounded-full px-3 py-1 text-xs font-semibold',
