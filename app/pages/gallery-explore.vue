@@ -8,6 +8,7 @@ import {
   GALLERY_FILTER_TABS,
   GALLERY_TILE_SIZES,
   getPinterestAspectClass,
+  galleryMediaKey,
   type GalleryCategory,
   type GalleryMediaItem,
 } from '~/composables/useGallery'
@@ -30,52 +31,55 @@ const initialCat = String(route.query.category || 'all') as GalleryCategory
 const mediaFilter = ref<GalleryCategory>(
   GALLERY_FILTER_TABS.some((t) => t.value === initialCat) ? initialCat : 'all'
 )
-const currentIndex = ref<number | null>(null)
+const currentKey = ref<string | null>(null)
 
-const gallery = computed(() => filterByCategory(mediaFilter.value))
+const slots = computed(() => filterByCategory(mediaFilter.value, true))
+const gallery = computed(() => slots.value.filter(item => !item.unavailable))
+const currentIndex = computed(() => gallery.value.findIndex(item => galleryMediaKey(item) === currentKey.value))
 
 const masonryColumns = computed(() => {
   const cols: Array<Array<{ item: GalleryMediaItem; index: number }>> = Array.from(
     { length: COLUMN_COUNT },
     () => []
   )
-  gallery.value.forEach((item, index) => {
+  slots.value.forEach((item, index) => {
     cols[index % COLUMN_COUNT]!.push({ item, index })
   })
   return cols
 })
 
 const activeMedia = computed(() =>
-  currentIndex.value === null ? null : (gallery.value[currentIndex.value] ?? null)
+  gallery.value[currentIndex.value] ?? null
 )
 
 const closeLightbox = () => {
-  currentIndex.value = null
+  currentKey.value = null
 }
 
+// skip reserved slots while moving between playable lightbox items.
 const nextMedia = () => {
   const idx = currentIndex.value
   const total = gallery.value.length
-  if (idx === null || total === 0) return
-  currentIndex.value = (idx + 1) % total
+  if (idx < 0 || total === 0) return
+  currentKey.value = galleryMediaKey(gallery.value[(idx + 1) % total]!)
 }
 
 const prevMedia = () => {
   const idx = currentIndex.value
   const total = gallery.value.length
-  if (idx === null || total === 0) return
-  currentIndex.value = (idx - 1 + total) % total
+  if (idx < 0 || total === 0) return
+  currentKey.value = galleryMediaKey(gallery.value[(idx - 1 + total) % total]!)
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
-  if (currentIndex.value === null) return
+  if (!activeMedia.value) return
   if (e.key === 'Escape') closeLightbox()
   else if (e.key === 'ArrowRight') nextMedia()
   else if (e.key === 'ArrowLeft') prevMedia()
 }
 
 watch(mediaFilter, () => {
-  currentIndex.value = null
+  closeLightbox()
 })
 
 onMounted(async () => {
@@ -137,14 +141,15 @@ onUnmounted(() => {
         >
           <button
             v-for="entry in col"
-            :key="entry.item.id ?? `${entry.item.src}-${entry.index}`"
+            :key="galleryMediaKey(entry.item)"
             type="button"
-            :aria-label="entry.item.type === 'video' ? `Play ${entry.item.title}` : undefined"
+            :disabled="entry.item.unavailable"
+            :aria-label="entry.item.unavailable ? 'Video unavailable' : entry.item.type === 'video' ? `Play ${entry.item.title}` : undefined"
             :class="[
               'masonry-card group relative w-full overflow-hidden rounded-2xl cursor-zoom-in bg-neutral-100 shadow-sm',
               getPinterestAspectClass(entry.index),
             ]"
-            @click="currentIndex = entry.index"
+            @click="currentKey = galleryMediaKey(entry.item)"
           >
             <ResponsiveImage
               v-if="entry.item.type === 'image'"
@@ -164,11 +169,11 @@ onUnmounted(() => {
             />
 
             <GalleryVideoTile
-              v-else
+              v-else-if="!entry.item.unavailable"
               :key="entry.item.src"
               :src="entry.item.src"
               :poster="entry.item.poster"
-              :enabled="currentIndex === null"
+              :enabled="!activeMedia"
             />
 
             <div class="absolute inset-0 bg-black/15 opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-events-none" />

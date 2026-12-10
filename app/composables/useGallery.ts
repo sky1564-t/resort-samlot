@@ -14,6 +14,7 @@ export interface GalleryMediaItem {
   thumbnail?: string
   variants?: GalleryVariant[]
   poster?: string
+  unavailable?: boolean
 }
 
 const R2_URL = 'https://pub-0c542abde828459785e3d8da1a74270d.r2.dev'
@@ -48,6 +49,10 @@ const PINTEREST_RATIOS = [
 
 export const getPinterestAspectClass = (index: number): string =>
   PINTEREST_RATIOS[index % PINTEREST_RATIOS.length]!
+
+// keep an api item's identity when its playable url changes.
+export const galleryMediaKey = (item: GalleryMediaItem): string =>
+  item.id === undefined ? `bundled:${item.src}` : `api:${item.id}`
 
 const normalizeMediaUrl = (rawUrl: unknown): string => {
   if (!rawUrl || typeof rawUrl !== 'string') return ''
@@ -133,21 +138,23 @@ export const useGallery = () => {
     loadedMap.value[src] = true
   }
 
-  const allItems = computed<GalleryMediaItem[]>(() => {
+  const gallerySlots = computed<GalleryMediaItem[]>(() => {
     const merged = [...uploadedMedia.value, ...baseGallery]
     const seen = new Set<string>()
     return merged.filter((item) => {
-      const key = `${item.type}:${stripQuery(item.src)}`
-      if (!item.src || seen.has(key)) return false
+      const key = item.unavailable ? galleryMediaKey(item) : `${item.type}:${stripQuery(item.src)}`
+      if (seen.has(key)) return false
       seen.add(key)
       return true
     })
   })
+  const allItems = computed(() => gallerySlots.value.filter(item => !item.unavailable))
 
-  const filterByCategory = (category: GalleryCategory) => {
-    if (category === 'all') return allItems.value
-    if (category === 'video') return allItems.value.filter((item) => item.type === 'video')
-    return allItems.value.filter(
+  const filterByCategory = (category: GalleryCategory, includeUnavailable = false) => {
+    const items = includeUnavailable ? gallerySlots.value : allItems.value
+    if (category === 'all') return items
+    if (category === 'video') return items.filter((item) => item.type === 'video')
+    return items.filter(
       (item) => (item.category ?? inferCategory(item.title)) === category
     )
   }
@@ -168,19 +175,21 @@ export const useGallery = () => {
           const rawSrc =
             row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
           const normalized = normalizeMediaUrl(rawSrc)
-          if (!normalized) return null
-
           const version = row?.updated_at || row?.created_at || row?.uploaded_at
           const type: 'image' | 'video' = isVideoSource(normalized, row?.type || row?.media_type)
             ? 'video'
             : 'image'
           const src = type === 'image' ? withCacheBust(normalized, version) : normalized
           const title = row?.title || row?.caption || `Resort Moment ${idx + 1}`
+          // reserve space for a video without giving it a source or a play control.
+          const unavailable = !normalized && type === 'video' && row?.id != null && Boolean(row.processing_status)
+          if (!normalized && !unavailable) return null
 
           return {
             id: row?.id ?? `api-${idx}`,
             type,
             src,
+            unavailable,
             title,
             category: inferCategory(title, row?.category),
             thumbnail: type === 'image' && normalized.startsWith('/picture/')
