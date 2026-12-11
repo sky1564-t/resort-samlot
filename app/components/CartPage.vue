@@ -1,15 +1,11 @@
 <!-- app/pages/cart.vue -->
 <script setup lang="ts">
-import { reactive, ref, computed, watch, onMounted } from 'vue'
+import { reactive, ref, computed, onMounted } from 'vue'
 import { getCartItemTotal } from '~/composables/useCart'
 
 useHead({
   title: 'Your Order | Samlot Diamond Resort',
 })
-
-const GUEST_PROFILE_KEY = 'samlot_guest_order_profile'
-const PENDING_ORDER_KEY = 'samlot_pending_cart_order'
-const COMPLETED_ORDERS_KEY = 'samlot_completed_orders'
 
 const router = useRouter()
 const { submitContact } = useApi()
@@ -116,75 +112,6 @@ const splitName = (fullName: string) => {
   }
 }
 
-const saveGuestProfile = () => {
-  if (!import.meta.client) return
-  try {
-    localStorage.setItem(
-      GUEST_PROFILE_KEY,
-      JSON.stringify({
-        name: form.name,
-        phone: form.phone,
-        serviceType: form.serviceType,
-        location: form.location,
-        servingTime: form.servingTime,
-        paymentMethod: form.paymentMethod,
-      })
-    )
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-const restoreSavedState = () => {
-  if (!import.meta.client) return
-  try {
-    const rawProfile = localStorage.getItem(GUEST_PROFILE_KEY)
-    if (rawProfile) {
-      const saved = JSON.parse(rawProfile)
-      if (saved.name) form.name = saved.name
-      if (saved.phone) form.phone = saved.phone
-      if (saved.serviceType) form.serviceType = saved.serviceType
-      if (saved.location) form.location = saved.location
-      if (saved.servingTime) form.servingTime = saved.servingTime
-      if (saved.paymentMethod) form.paymentMethod = saved.paymentMethod
-    }
-
-    if (!pendingOrder.value) {
-      const rawPending = localStorage.getItem(PENDING_ORDER_KEY)
-      if (rawPending) {
-        pendingOrder.value = JSON.parse(rawPending)
-      }
-    }
-  } catch {
-    // Ignore malformed localStorage data
-  }
-}
-
-const persistCompletedOrder = (order: PendingCartOrder) => {
-  if (!import.meta.client) return
-  try {
-    localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(order))
-    const rawHistory = localStorage.getItem(COMPLETED_ORDERS_KEY)
-    const history: PendingCartOrder[] = rawHistory ? JSON.parse(rawHistory) : []
-    const updated = [order, ...history.filter((o) => o.orderCode !== order.orderCode)].slice(0, 20)
-    localStorage.setItem(COMPLETED_ORDERS_KEY, JSON.stringify(updated))
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-watch(
-  () => [
-    form.name,
-    form.phone,
-    form.serviceType,
-    form.location,
-    form.servingTime,
-    form.paymentMethod,
-  ],
-  saveGuestProfile
-)
-
 const validate = () => {
   Object.keys(errors).forEach((k) => delete errors[k])
   if (!form.name.trim()) errors.name = 'Please enter your name.'
@@ -248,9 +175,7 @@ const goToBookingAndPay = async () => {
     })),
   }
 
-  pendingOrder.value = orderPayload
-  saveGuestProfile()
-  persistCompletedOrder(orderPayload)
+  pendingOrder.value = { ...orderPayload, notes: orderSummaryNote }
 
   const itemLines = orderPayload.items
     .map((i) => {
@@ -286,7 +211,7 @@ const goToBookingAndPay = async () => {
         .join('\n'),
     })
   } catch {
-    // Non-blocking: order is already saved locally so checkout continues
+    // continue to checkout if the contact inquiry could not be saved.
   }
 
   try {
@@ -296,10 +221,6 @@ const goToBookingAndPay = async () => {
         fromCartOrder: '1',
         orderCode: generatedCode,
         payment: mapToBookingPayment(form.paymentMethod),
-        firstName,
-        ...(lastName ? { lastName } : {}),
-        phone: form.phone.trim(),
-        notes: orderSummaryNote,
         ...(primaryStay?.name ? { room: primaryStay.name } : {}),
         ...(primaryStay?.checkIn ? { checkIn: primaryStay.checkIn } : {}),
         ...(primaryStay?.checkOut ? { checkOut: primaryStay.checkOut } : {}),
@@ -313,7 +234,7 @@ const goToBookingAndPay = async () => {
 
 onMounted(() => {
   initCart()
-  restoreSavedState()
+  clearLegacyCheckoutStorage()
 })
 
 const inputClass =

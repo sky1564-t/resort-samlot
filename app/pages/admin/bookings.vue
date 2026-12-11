@@ -184,14 +184,14 @@ const verifyAvailability = async () => {
   availabilityMessage.value = 'Checking availability...'
   isAvailable.value = null
   try {
-    const res: any = await checkAvailability(
+    const res = await checkAvailability(
       newBooking.accommodation_type_id,
       newBooking.check_in,
       newBooking.check_out
     )
-    isAvailable.value = Boolean(res?.available ?? true)
+    isAvailable.value = res.available
     availabilityMessage.value = isAvailable.value
-      ? 'Room is available for these dates.'
+      ? `${res.remaining_units} ${res.remaining_units === 1 ? 'room' : 'rooms'} available for these dates.`
       : (res?.message || 'Selected room is not available for these dates.')
   } catch (err: any) {
     isAvailable.value = false

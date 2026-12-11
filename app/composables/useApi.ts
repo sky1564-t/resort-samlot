@@ -1,5 +1,5 @@
 // app/composables/useApi.ts
-import type { Booking, BookingPayload } from '~/types/booking'
+import type { BookingPayload } from '~/types/booking'
 import type { Room } from '~/types/room'
 import type { AsyncData, NuxtError, UseFetchOptions } from 'nuxt/app'
 import type { FarmFeature } from '~/types/farm'
@@ -289,7 +289,7 @@ export const useApi = () => {
     },
 
     checkAvailability(roomId: number, checkIn: string, checkOut: string) {
-      return client('/bookings/availability/', {
+      return client<{ available: boolean; remaining_units: number; message: string }>('/bookings/availability/', {
         method: 'GET',
         query: {
           accommodation_type: roomId,
@@ -311,17 +311,34 @@ export const useApi = () => {
       })
     },
 
-    getBookingPayment(bookingCode: string): Promise<Booking> {
-      return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`)
+    createGuestBooking(payload: BookingPayload) {
+      return $fetch<{ booking_code: string }>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'create', payload },
+      })
+    },
+
+    getGuestCheckout() {
+      return $fetch('/api/checkout')
+    },
+
+    verifyBookingPayment(bookingCode: string) {
+      return $fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'verify', bookingCode },
+      })
     },
 
     updateBookingPayment(
       bookingCode: string,
-      payload: { payment_method?: string; payment_reference?: string }
-    ): Promise<Booking> {
-      return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`, {
+      payload: { payment_method?: string; payment_reference?: string },
+    ) {
+      return $fetch('/api/checkout', {
         method: 'POST',
-        body: payload,
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'update', bookingCode, payload },
       })
     },
 

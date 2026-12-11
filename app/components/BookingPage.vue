@@ -8,9 +8,6 @@ useHead({
   title: 'Booking & Payment | Samlot Diamond Resort',
 })
 
-const GUEST_PROFILE_KEY = 'samlot_guest_order_profile'
-const PENDING_ORDER_KEY = 'samlot_pending_cart_order'
-
 interface PendingCartOrder {
   orderCode: string
   createdAt?: string
@@ -62,6 +59,8 @@ const {
   status,
   serverError,
   available,
+  remainingUnits,
+  availabilityMessage,
   nights,
   rate,
   addonsTotal,
@@ -145,14 +144,7 @@ const mapCartPaymentMethod = (method?: string) => {
 onMounted(() => {
   initCart()
 
-  if (import.meta.client && !pendingOrder.value) {
-    try {
-      const rawPending = localStorage.getItem(PENDING_ORDER_KEY)
-      if (rawPending) pendingOrder.value = JSON.parse(rawPending)
-    } catch {
-      // Ignore malformed storage
-    }
-  }
+  clearLegacyCheckoutStorage()
 
   const queryRoom = typeof route.query.room === 'string' ? route.query.room.trim() : ''
   const queryCheckIn = typeof route.query.checkIn === 'string' ? route.query.checkIn.trim() : ''
@@ -165,44 +157,17 @@ onMounted(() => {
   const fromCart = route.query.fromCartOrder === '1' || Boolean(pendingOrder.value)
 
   if (fromCart) {
-    const qFirstName = typeof route.query.firstName === 'string' ? route.query.firstName.trim() : ''
-    const qLastName = typeof route.query.lastName === 'string' ? route.query.lastName.trim() : ''
-    const qPhone = typeof route.query.phone === 'string' ? route.query.phone.trim() : ''
-    const qNotes = typeof route.query.notes === 'string' ? route.query.notes.trim() : ''
     const qPayment = typeof route.query.payment === 'string' ? route.query.payment.trim() : ''
-
-    if (qFirstName && !form.firstName) form.firstName = qFirstName
-    else if (pendingOrder.value?.firstName && !form.firstName) form.firstName = pendingOrder.value.firstName
-
-    if (qLastName && !form.lastName) form.lastName = qLastName
-    else if (pendingOrder.value?.lastName && !form.lastName) form.lastName = pendingOrder.value.lastName
-
-    if (qPhone && !form.phone) form.phone = qPhone
-    else if (pendingOrder.value?.phone && !form.phone) form.phone = pendingOrder.value.phone
-
-    if (qNotes && !form.notes) form.notes = qNotes
-    else if (pendingOrder.value?.notes && !form.notes) form.notes = pendingOrder.value.notes
+    if (pendingOrder.value?.firstName && !form.firstName) form.firstName = pendingOrder.value.firstName
+    if (pendingOrder.value?.lastName && !form.lastName) form.lastName = pendingOrder.value.lastName
+    if (pendingOrder.value?.phone && !form.phone) form.phone = pendingOrder.value.phone
+    if (pendingOrder.value?.notes && !form.notes) form.notes = pendingOrder.value.notes
 
     if (!form.checkIn && pendingOrder.value?.checkIn) form.checkIn = pendingOrder.value.checkIn
     if (!form.checkOut && pendingOrder.value?.checkOut) form.checkOut = pendingOrder.value.checkOut
 
     const mappedPay = mapCartPaymentMethod(qPayment || pendingOrder.value?.paymentMethod)
     if (mappedPay) form.paymentMethod = mappedPay
-  } else if (import.meta.client) {
-    try {
-      const rawProfile = localStorage.getItem(GUEST_PROFILE_KEY)
-      if (rawProfile) {
-        const saved = JSON.parse(rawProfile)
-        if (saved.name && !form.firstName) {
-          const parts = String(saved.name).trim().split(/\s+/)
-          form.firstName = parts[0] || ''
-          if (parts.length > 1 && !form.lastName) form.lastName = parts.slice(1).join(' ')
-        }
-        if (saved.phone && !form.phone) form.phone = saved.phone
-      }
-    } catch {
-      // Ignore malformed storage
-    }
   }
 })
 
@@ -245,13 +210,6 @@ const handleFlexibleSubmit = async () => {
   if (status.value === 'sent' || status.value === 'awaiting_payment') {
     if (cartItems.value.length) clearCart()
     pendingOrder.value = null
-    if (import.meta.client) {
-      try {
-        localStorage.removeItem(PENDING_ORDER_KEY)
-      } catch {
-        // Ignore storage errors
-      }
-    }
   } else {
     form.room = previousRoom
   }
@@ -579,10 +537,10 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
             </p>
             <template v-else-if="selectedRoom">
               <p v-if="available === true" class="mt-2 text-xs font-medium text-emerald-700">
-                Available for your selected dates.
+                {{ remainingUnits }} {{ remainingUnits === 1 ? 'room' : 'rooms' }} available for your selected dates.
               </p>
               <p v-else-if="available === false" class="mt-2 text-xs font-medium text-red-600">
-                Not available for your selected dates.
+                {{ availabilityMessage || 'Not available for your selected dates.' }}
               </p>
             </template>
           </div>

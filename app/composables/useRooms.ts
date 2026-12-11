@@ -6,7 +6,8 @@ export const useRooms = () => {
 
   const availability = ref<{
     available: boolean
-    overlapping_bookings?: number
+    remaining_units: number
+    message: string
   } | null>(null)
 
   const availabilityStatus = ref<
@@ -30,7 +31,7 @@ export const useRooms = () => {
     try {
       availabilityStatus.value = 'checking'
 
-      const response: any = await api.checkAvailability(
+      const response = await api.checkAvailability(
         roomId,
         checkIn,
         checkOut

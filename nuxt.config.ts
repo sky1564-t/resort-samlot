@@ -17,6 +17,7 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     apiInternalBase: '',
+    checkoutOrigin: '',
     public: {
       localMediaOnly: false,
       // nuxt applies nuxt_public_api_base at runtime.

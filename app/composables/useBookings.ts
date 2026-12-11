@@ -1,5 +1,5 @@
 // app/composables/useBooking.ts
-import { reactive, ref, computed, watch, onUnmounted } from 'vue'
+import { reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { Room } from '~/types/room'
 import type { BookingPayload } from '~/types/booking'
 
@@ -61,7 +61,7 @@ const toLocalIso = (d: Date) => {
 
 export const useBooking = () => {
   const route = useRoute()
-  const { getRooms, checkAvailability, createBooking, getBookingPayment, updateBookingPayment } = useApi()
+  const { getRooms, checkAvailability, createGuestBooking, getGuestCheckout, verifyBookingPayment, updateBookingPayment } = useApi()
 
   const { data: rooms } = useAsyncData<Room[]>(
     'booking-rooms',
@@ -123,6 +123,8 @@ export const useBooking = () => {
   const status = ref<'idle' | 'sending' | 'awaiting_payment' | 'sent' | 'error'>('idle')
   const serverError = ref('')
   const available = ref<boolean | null>(null)
+  const remainingUnits = ref<number | null>(null)
+  const availabilityMessage = ref('')
   const bookingCode = ref('')
   const activeBooking = ref<any>(null)
   const isCheckingPayment = ref(false)
@@ -175,19 +177,24 @@ export const useBooking = () => {
   watch(
     () => [selectedRoom.value?.id, form.checkIn, form.checkOut],
     async ([roomId, checkIn, checkOut]) => {
+      const currentId = ++availabilityRequestId
       available.value = null
+      remainingUnits.value = null
+      availabilityMessage.value = ''
       if (!roomId || !checkIn || !checkOut || nights.value <= 0) return
 
-      const currentId = ++availabilityRequestId
       try {
-        const res: any = await checkAvailability(Number(roomId), String(checkIn), String(checkOut))
+        const res = await checkAvailability(Number(roomId), String(checkIn), String(checkOut))
         if (currentId !== availabilityRequestId) return
-        available.value = Boolean(res?.available)
+        available.value = res.available
+        remainingUnits.value = res.remaining_units
+        availabilityMessage.value = res.message
       } catch {
         if (currentId !== availabilityRequestId) return
         available.value = null
       }
-    }
+    },
+    { immediate: import.meta.client }
   )
 
   const validate = (allowCartOnly = false) => {
@@ -239,7 +246,7 @@ export const useBooking = () => {
     if (!bookingCode.value || isCheckingPayment.value) return
     isCheckingPayment.value = true
     try {
-      const updated: any = await getBookingPayment(bookingCode.value)
+      const updated: any = await verifyBookingPayment(bookingCode.value)
       activeBooking.value = updated
       if (updated?.payment_status === 'paid') {
         stopPaymentPolling()
@@ -247,8 +254,9 @@ export const useBooking = () => {
       } else {
         paymentMessage.value = 'Payment not settled yet. Scan the KHQR code and check again.'
       }
-    } catch {
-      paymentMessage.value = 'Unable to verify payment right now.'
+    } catch (error: any) {
+      if (error?.statusCode === 404) stopPaymentPolling()
+      paymentMessage.value = error?.statusCode === 404 ? 'Your checkout session has ended.' : 'Unable to verify payment right now.'
     } finally {
       isCheckingPayment.value = false
     }
@@ -371,7 +379,7 @@ export const useBooking = () => {
         notes: combinedNotes,
       }
 
-      const res: any = await createBooking(payload as BookingPayload)
+      const res: any = await createGuestBooking(payload)
       bookingCode.value = res.booking_code
       activeBooking.value = res
 
@@ -384,11 +392,12 @@ export const useBooking = () => {
         }
       }
     } catch (err: any) {
+      const details = err?.data?.data
       serverError.value =
-        err?.data?.detail ||
-        err?.data?.check_out?.[0] ||
-        err?.data?.adults?.[0] ||
-        err?.data?.accommodation_type?.[0] ||
+        details?.detail ||
+        details?.check_out?.[0] ||
+        details?.adults?.[0] ||
+        details?.accommodation_type?.[0] ||
         'Unable to submit your reservation. Please try again.'
       status.value = 'error'
     }
@@ -404,8 +413,27 @@ export const useBooking = () => {
     form.paymentReference = ''
     form.addons = []
     available.value = null
+    remainingUnits.value = null
+    availabilityMessage.value = ''
     Object.keys(errors).forEach((key) => delete errors[key])
   }
+
+  // resume an active payment in the same browser after a refresh.
+  onMounted(async () => {
+    if (route.query.fromCartOrder === '1') return
+    try {
+      const saved: any = await getGuestCheckout()
+      if (status.value !== 'idle' || saved.status !== 'pending' || saved.payment_status === 'paid') return
+      if (saved.payment_method === 'pay_at_resort') return
+      bookingCode.value = saved.booking_code
+      activeBooking.value = saved
+      form.paymentMethod = saved.payment_method
+      status.value = 'awaiting_payment'
+      if (saved.payment_method === 'bakong_khqr') startPaymentPolling()
+    } catch {
+      // a missing or expired session leaves the booking form available.
+    }
+  })
 
   onUnmounted(() => {
     stopPaymentPolling()
@@ -421,6 +449,8 @@ export const useBooking = () => {
     status,
     serverError,
     available,
+    remainingUnits,
+    availabilityMessage,
     nights,
     rate,
     roomSubtotal,
