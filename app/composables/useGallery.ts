@@ -129,6 +129,7 @@ const baseGallery: GalleryMediaItem[] = [
 
 export const useGallery = () => {
   const { getGallery } = useApi()
+  const { public: { localMediaOnly } } = useRuntimeConfig()
 
   const uploadedMedia = useState<GalleryMediaItem[]>('samlot-gallery-uploaded', () => [])
   const hasLoadedApi = useState<boolean>('samlot-gallery-loaded', () => false)
@@ -139,7 +140,7 @@ export const useGallery = () => {
   }
 
   const gallerySlots = computed<GalleryMediaItem[]>(() => {
-    const merged = [...uploadedMedia.value, ...baseGallery]
+    const merged = localMediaOnly ? uploadedMedia.value : [...uploadedMedia.value, ...baseGallery]
     const seen = new Set<string>()
     return merged.filter((item) => {
       const key = item.unavailable ? galleryMediaKey(item) : `${item.type}:${stripQuery(item.src)}`

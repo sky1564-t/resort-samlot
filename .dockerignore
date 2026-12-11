@@ -1,0 +1,10 @@
+.git
+**/.env*
+**/node_modules
+**/.nuxt
+**/.output
+**/.data
+**/.aws
+**/*.sqlite*
+**/*.pem
+**/*.key

@@ -49,13 +49,17 @@ export const useApi = () => {
   const accessToken = useCookie<string | null>('access_token')
   const refreshToken = useCookie<string | null>('refresh_token')
 
-  const baseURL = String(config.public.apiBase || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
+  const browserBase = config.public.apiBase.replace(/\/+$/, '')
+  const internalBase = import.meta.server ? config.apiInternalBase : ''
+  const baseURL = internalBase || browserBase
 
   const client = $fetch.create({
     baseURL,
     onRequest({ options }) {
       const headers = new Headers(options.headers)
       headers.set('Accept', 'application/json')
+      // keep django's absolute media links reachable from the host browser.
+      if (internalBase) headers.set('X-Forwarded-Host', new URL(browserBase).host)
 
       const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
       if (!isFormData && !headers.has('Content-Type')) {

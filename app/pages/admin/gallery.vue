@@ -155,7 +155,7 @@ const buildCloudflareSeedMedia = (): AdminGalleryRecord[] => {
   return list
 }
 
-const seedMedia = buildCloudflareSeedMedia()
+const seedMedia = useRuntimeConfig().public.localMediaOnly ? [] : buildCloudflareSeedMedia()
 const apiMedia = ref<AdminGalleryRecord[]>([])
 const addHistory = ref<AdminGalleryRecord[]>([])
 const activeFilter = ref<'all' | 'image' | 'video'>('all')

@@ -16,7 +16,9 @@ export default defineNuxtConfig({
 
 
   runtimeConfig: {
+    apiInternalBase: '',
     public: {
+      localMediaOnly: false,
       // nuxt applies nuxt_public_api_base at runtime.
       apiBase: 'http://127.0.0.1:8000/api',
     },
