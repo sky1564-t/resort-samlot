@@ -1,5 +1,6 @@
 <!-- app/components/RoomTest.vue -->
 <script setup lang="ts">
+import RoomPhotoGallery from '~/components/rooms/RoomPhotoGallery.vue'
 import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { Room } from '~/types/room'
 import { roomImageSizes } from '~/utils/roomImageSizes'
@@ -8,26 +9,30 @@ useHead({
   title: 'Rooms & Suites | Samlot Diamond Resort'
 })
 
-const router = useRouter()
 const route = useRoute()
-const { getRooms, getHeroByPage } = useApi()
+const { getRooms, getHeroByPage, checkAvailability } = useApi()
 const { items: cartItems, addItem, initCart } = useCart()
 
 const addedRoomId = ref<number | string | null>(null)
+const dateDialog = ref<HTMLDialogElement>()
 const datePickerRoomId = ref<number | string | null>(null)
 const cardDateError = ref('')
 const activeFilter = ref<string>('all')
+const maxPrice = ref<number | ''>('')
+const adultCount = ref(1)
+const childCount = ref(0)
+const availableOnly = ref(false)
+const quantity = ref(1)
+const availability = ref<Record<number, { remaining_units: number; message: string } | null>>({})
+const checking = ref(false)
+let requestVersion = 0
 let addedTimer: ReturnType<typeof setTimeout> | null = null
 
-const { data: rooms, pending } = await useAsyncData<Room[]>(
+const { data: rooms, pending, error, refresh } = await useAsyncData<Room[]>(
   'public-rooms',
   async () => {
-    try {
-      const res: any = await getRooms()
-      return Array.isArray(res) ? res : (res?.results || [])
-    } catch {
-      return []
-    }
+    const res = await getRooms()
+    return Array.isArray(res) ? res : []
   },
   { default: () => [] }
 )
@@ -59,31 +64,13 @@ const tomorrow = addDaysIso(today, 1)
 const searchForm = reactive({
   checkIn: (route.query.checkIn as string) || today,
   checkOut: (route.query.checkOut as string) || tomorrow,
-  guests: (route.query.guests as string) || '2 Adults',
 })
-
-const addOns = [
-  { id: 'bbq', label: 'Mountain Sunset BBQ', price: 18 },
-  { id: 'breakfast', label: 'Morning Cloud Breakfast', price: 8 },
-  { id: 'fruit', label: 'Golden Milk Fruit Basket', price: 12 },
-  { id: 'romantic', label: 'Romantic Event Setup', price: 25 }
-]
-
-const selectedAddOns = ref<string[]>([])
-
-const toggleAddOn = (id: string) => {
-  if (selectedAddOns.value.includes(id)) {
-    selectedAddOns.value = selectedAddOns.value.filter((item) => item !== id)
-  } else {
-    selectedAddOns.value.push(id)
-  }
-}
 
 const filterTabs = computed(() => {
   const tabs: Array<{ key: string; label: string }> = [{ key: 'all', label: 'All Rooms' }]
   const seen = new Set<string>()
   for (const room of rooms.value) {
-    const raw = String((room as any).category || room.bed_type || '').trim()
+    const raw = (room.bed_type || room.name).trim()
     if (!raw) continue
     const key = raw.toLowerCase()
     if (!seen.has(key)) {
@@ -91,22 +78,36 @@ const filterTabs = computed(() => {
       tabs.push({ key, label: raw })
     }
   }
-  if (tabs.length === 1) {
-    tabs.push(
-      { key: 'camping', label: 'Camping' },
-      { key: 'suite', label: 'Suites & Villas' }
-    )
-  }
   return tabs
 })
 
-const filteredRooms = computed(() => {
-  if (activeFilter.value === 'all') return rooms.value
-  return rooms.value.filter((room) => {
-    const hay = `${room.name || ''} ${room.bed_type || ''} ${(room as any).category || ''}`.toLowerCase()
-    return hay.includes(activeFilter.value)
-  })
-})
+const matchingRooms = computed(() => rooms.value.filter(room => {
+  const search = (room.bed_type || room.name).trim().toLowerCase()
+  return (activeFilter.value === 'all' || search === activeFilter.value)
+    && room.max_adults >= adultCount.value && room.max_children >= childCount.value
+    && (maxPrice.value === '' || Number(room.price_per_night) <= maxPrice.value)
+}))
+const filteredRooms = computed(() => matchingRooms.value.filter(
+  room => !availableOnly.value || checking.value || (availability.value[room.id]?.remaining_units ?? 0) > 0,
+))
+
+// ignore results from a date range the guest has already changed.
+watch([rooms, () => searchForm.checkIn, () => searchForm.checkOut], async ([matches, start, end]) => {
+  const version = ++requestVersion
+  availability.value = {}
+  checking.value = !!start && !!end && start < end
+  if (!checking.value || import.meta.server) return
+  const results = await Promise.all(matches.map(async room => {
+    try {
+      return [room.id, await checkAvailability(room.id, start, end)] as const
+    } catch {
+      return [room.id, null] as const
+    }
+  }))
+  if (version !== requestVersion) return
+  availability.value = Object.fromEntries(results)
+  checking.value = false
+}, { immediate: import.meta.client })
 
 const activeDateRoom = computed(
   () => rooms.value.find((r) => r.id === datePickerRoomId.value) ?? null
@@ -135,16 +136,20 @@ watch(
   }
 )
 
-const openCartDateCheck = (room: Room) => {
+const openCartDateCheck = async (room: Room) => {
   cardDateError.value = ''
   if (!searchForm.checkIn) searchForm.checkIn = today
   if (!searchForm.checkOut || searchForm.checkOut <= searchForm.checkIn) {
     searchForm.checkOut = addDaysIso(searchForm.checkIn, 1)
   }
+  quantity.value = 1
   datePickerRoomId.value = room.id
+  await nextTick()
+  dateDialog.value?.showModal()
 }
 
 const closeDatePopup = () => {
+  dateDialog.value?.close()
   datePickerRoomId.value = null
   cardDateError.value = ''
 }
@@ -166,7 +171,17 @@ const confirmAddRoomToCart = (room: Room) => {
     return
   }
 
+  const inventory = availability.value[room.id]
+  const alreadySelected = cartItems.value.filter(item => item.id === `stay-${room.id}`
+    && item.checkIn === searchForm.checkIn && item.checkOut === searchForm.checkOut)
+    .reduce((total, item) => total + item.quantity, 0)
+  if (!inventory || !Number.isInteger(quantity.value) || quantity.value < 1 || quantity.value + alreadySelected > inventory.remaining_units) {
+    cardDateError.value = 'This quantity is unavailable for your selected dates.'
+    return
+  }
+
   addItem({
+    quantity: quantity.value,
     id: `stay-${room.id}`,
     name: room.name,
     price: Number(room.price_per_night),
@@ -178,24 +193,12 @@ const confirmAddRoomToCart = (room: Room) => {
     nights,
   })
 
-  datePickerRoomId.value = null
+  closeDatePopup()
   addedRoomId.value = room.id
   if (addedTimer) clearTimeout(addedTimer)
   addedTimer = setTimeout(() => {
     addedRoomId.value = null
   }, 900)
-}
-
-const handleCheckAvailability = () => {
-  router.push({
-    path: '/booking',
-    query: {
-      checkIn: searchForm.checkIn,
-      checkOut: searchForm.checkOut,
-      guests: searchForm.guests,
-      ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {})
-    }
-  })
 }
 
 const getRoomBookingLink = (room: Room) => ({
@@ -204,8 +207,9 @@ const getRoomBookingLink = (room: Room) => ({
     room: room.name,
     checkIn: searchForm.checkIn,
     checkOut: searchForm.checkOut,
-    guests: searchForm.guests,
-    ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {})
+    guests: String(adultCount.value),
+    children: String(childCount.value),
+
   }
 })
 
@@ -253,6 +257,7 @@ onBeforeUnmount(() => {
             v-for="tab in filterTabs"
             :key="tab.key"
             type="button"
+            :aria-pressed="activeFilter === tab.key"
             @click="activeFilter = tab.key"
             :class="[
               'rounded-full px-5 py-2 text-xs font-semibold uppercase tracking-wider transition cursor-pointer',
@@ -266,12 +271,27 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <section aria-label="Find an accommodation" class="mb-8 grid gap-4 rounded-3xl border border-[#17362D]/10 bg-[#FAF9F6] p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <ResortDatePicker v-model="searchForm.checkIn" label="Check-in" :min-date="today" />
+        <ResortDatePicker v-model="searchForm.checkOut" label="Check-out" :min-date="addDaysIso(searchForm.checkIn, 1)" />
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-sm">Adults<input v-model.number="adultCount" type="number" min="1" class="mt-1 w-full rounded-xl border px-3 py-2"></label>
+          <label class="text-sm">Children<input v-model.number="childCount" type="number" min="0" class="mt-1 w-full rounded-xl border px-3 py-2"></label>
+        </div>
+        <label class="text-sm">Max. nightly rate ($)<input v-model.number="maxPrice" type="number" min="0" class="mt-1 w-full rounded-xl border px-3 py-2" placeholder="Any price"></label>
+        <label class="flex items-center gap-2 text-sm"><input v-model="availableOnly" type="checkbox" class="accent-[#17362D]"> Available only</label>
+      </section>
+
+      <div v-if="error" role="alert" class="rounded-2xl bg-white p-6 text-center">
+        <p>Rooms could not be loaded.</p>
+        <button type="button" class="mt-3 underline" @click="refresh()">Try again</button>
+      </div>
       <!-- Loading Skeleton -->
-      <div v-if="pending" class="grid gap-6 md:grid-cols-3">
+      <div v-else-if="pending" class="grid gap-6 md:grid-cols-3">
         <div
           v-for="n in 3"
           :key="n"
-          class="h-[340px] animate-pulse rounded-3xl bg-white/70 shadow-sm"
+          class="h-[340px] motion-safe:animate-pulse rounded-3xl bg-white/70 shadow-sm"
         />
       </div>
 
@@ -280,21 +300,9 @@ onBeforeUnmount(() => {
         <div
           v-for="room in filteredRooms"
           :key="room.id"
-          class="group flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_12px_32px_-12px_rgba(23,54,45,0.16)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-12px_rgba(23,54,45,0.22)]"
+          class="group flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_12px_32px_-12px_rgba(23,54,45,0.16)] motion-safe:transition motion-safe:duration-300 motion-safe:hover:-translate-y-1 hover:shadow-[0_18px_40px_-12px_rgba(23,54,45,0.22)]"
         >
-          <NuxtLink
-            :to="room.slug ? `/rooms/${room.slug}` : getRoomBookingLink(room)"
-            class="relative block aspect-[4/3] w-full overflow-hidden bg-neutral-100"
-          >
-            <ResponsiveImage
-              :src="room.cover_image || '/picture/cam2.jpg'"
-              :variants="room.image_variants"
-              :alt="room.name"
-              :sizes="roomImageSizes"
-              fallback="/picture/cam2.jpg"
-              class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            />
-          </NuxtLink>
+          <RoomPhotoGallery :room="room" :sizes="roomImageSizes" />
 
           <div class="flex flex-1 flex-col justify-between p-6">
             <div>
@@ -311,6 +319,17 @@ onBeforeUnmount(() => {
               >
                 {{ formatRoomMeta(room) }}
               </p>
+              <p role="status" class="mt-3 text-sm font-medium text-[#17362D]">
+                {{ checking ? 'Checking your dates?' : availability[room.id]
+                  ? (availability[room.id]!.remaining_units
+                    ? `${availability[room.id]!.remaining_units} available for your stay`
+                    : (availability[room.id]!.message || 'Unavailable for your dates'))
+                  : 'Availability could not be confirmed' }}
+              </p>
+              <details v-if="room.amenities?.length" class="mt-3 text-sm text-neutral-600">
+                <summary class="cursor-pointer font-medium text-[#17362D]">Amenities</summary>
+                <ul class="mt-2 list-disc space-y-1 pl-5"><li v-for="amenity in room.amenities" :key="amenity">{{ amenity }}</li></ul>
+              </details>
             </div>
 
             <div class="mt-5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-4">
@@ -321,7 +340,6 @@ onBeforeUnmount(() => {
               >
                 View Details →
               </NuxtLink>
-              <span v-else class="text-xs text-neutral-400">Available</span>
 
               <div class="flex items-center gap-2">
                 <button
@@ -351,7 +369,7 @@ onBeforeUnmount(() => {
       </div>
 
       <p v-else class="py-16 text-center text-neutral-500">
-        No rooms available in this category right now.
+        No rooms match your filters. Try different dates, guest counts, or price limits.
       </p>
 
       <!-- 100% All-Weather Comfort Guarantee Banner -->
@@ -370,15 +388,15 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- Check Date Popup Modal (Using ResortDatePicker Calendar) -->
-    <transition name="modal-fade">
-      <div
-        v-if="activeDateRoom"
-        class="fixed inset-0 z-[1100] flex items-center justify-center bg-[#0B1518]/60 p-4 backdrop-blur-sm"
-        @click.self="closeDatePopup"
-      >
-        <div class="w-full max-w-lg rounded-3xl border border-neutral-200/80 bg-[#FAF9F6] p-6 shadow-2xl sm:p-7">
+    <dialog ref="dateDialog" aria-labelledby="cart-stay-title"
+      class="fixed inset-0 m-auto w-[min(94vw,32rem)] max-w-none rounded-3xl bg-[#FAF9F6] backdrop:bg-[#0B1518]/60"
+      @close="datePickerRoomId = null">
+        <div v-if="activeDateRoom" class="w-full max-w-lg rounded-3xl border border-neutral-200/80 bg-[#FAF9F6] p-6 shadow-2xl sm:p-7">
           <!-- Modal Header -->
+          <label class="mt-4 block text-sm text-[#17362D]">
+            Rooms
+            <input v-model.number="quantity" type="number" min="1" :max="availability[activeDateRoom.id]?.remaining_units || 1" class="ml-2 w-20 rounded-xl border px-3 py-2">
+          </label>
           <div class="flex items-start justify-between gap-4 border-b border-neutral-200/80 pb-4">
             <div class="flex items-center gap-3.5">
               <ResponsiveImage
@@ -392,7 +410,7 @@ onBeforeUnmount(() => {
                 <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.22em] text-[#C8A45D]">
                   Select Stay Dates
                 </p>
-                <h3 class="font-['Cinzel'] text-lg font-semibold text-[#17362D]">
+                <h3 id="cart-stay-title" class="font-['Cinzel'] text-lg font-semibold text-[#17362D]">
                   {{ activeDateRoom.name }}
                 </h3>
                 <p class="text-xs text-neutral-500">
@@ -437,7 +455,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <p v-if="cardDateError" class="mt-3 text-xs font-medium text-red-600">
+          <p v-if="cardDateError" role="alert" class="mt-3 text-xs font-medium text-red-600">
             {{ cardDateError }}
           </p>
 
@@ -448,7 +466,9 @@ onBeforeUnmount(() => {
                 {{ selectedNights }} night{{ selectedNights !== 1 ? 's' : '' }}
               </p>
               <p class="font-['Cinzel'] text-2xl font-semibold text-[#17362D]">
-                ${{ (selectedNights * Number(activeDateRoom.price_per_night)).toFixed(0) }}
+                {{ checking ? 'Checking…' : availability[activeDateRoom.id]
+                  ? `${availability[activeDateRoom.id]!.remaining_units} available`
+                  : 'Availability unconfirmed' }}
               </p>
             </div>
 
@@ -470,18 +490,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-      </div>
-    </transition>
+    </dialog>
   </div>
 </template>
-
-<style scoped>
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-</style>

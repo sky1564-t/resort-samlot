@@ -69,6 +69,7 @@ const form = reactive({
 const errors = reactive<Record<string, string>>({})
 const status = ref<'idle' | 'sending'>('idle')
 const serverError = ref('')
+const orderNotice = ref('')
 
 const staysSubtotal = computed(() =>
   Number(
@@ -123,15 +124,15 @@ const validate = () => {
 }
 
 const goToBookingAndPay = async () => {
+  if (status.value === 'sending') return
   serverError.value = ''
+  orderNotice.value = ''
   if (!items.value.length || !validate()) return
 
   status.value = 'sending'
   const generatedCode = `SDR-${Date.now().toString().slice(-6)}`
   const serviceLabel =
     serviceOptions.find((o) => o.value === form.serviceType)?.label || form.serviceType
-  const paymentLabel =
-    paymentOptions.find((p) => p.value === form.paymentMethod)?.label || form.paymentMethod
 
   const primaryStay = stayItems.value[0]
   const { firstName, lastName } = splitName(form.name)
@@ -177,41 +178,24 @@ const goToBookingAndPay = async () => {
 
   pendingOrder.value = { ...orderPayload, notes: orderSummaryNote }
 
-  const itemLines = orderPayload.items
-    .map((i) => {
-      const lineTotal = (i.price * i.quantity * (i.itemType === 'stay' ? i.nights || 1 : 1)).toFixed(2)
-      const stayMeta = i.checkIn && i.checkOut ? ` [${i.checkIn} -> ${i.checkOut}]` : ''
-      const leadMeta = i.lead_time ? ` (${i.lead_time})` : ''
-      return `• ${i.name} x${i.quantity}${stayMeta}${leadMeta} — $${lineTotal}`
-    })
-    .join('\n')
-
-  try {
-    await submitContact({
-      name: orderPayload.name,
-      phone: orderPayload.phone,
-      email: 'guest-order@samlotdiamond.com',
-      inquiry: 'Cart Order & Booking',
-      ...(primaryStay?.checkIn ? { check_in: primaryStay.checkIn } : {}),
-      ...(primaryStay?.checkOut ? { check_out: primaryStay.checkOut } : {}),
-      message: [
-        `Order Code: ${generatedCode}`,
-        `Service: ${serviceLabel}`,
-        orderPayload.location ? `Location: ${orderPayload.location}` : '',
-        orderPayload.servingTime ? `Preferred Time: ${orderPayload.servingTime}` : '',
-        `Payment: ${paymentLabel}`,
-        '',
-        'Items:',
-        itemLines,
-        '',
-        `Total: $${orderPayload.subtotal.toFixed(2)}`,
-        orderPayload.notes ? `Notes: ${orderPayload.notes}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    })
-  } catch {
-    // continue to checkout if the contact inquiry could not be saved.
+  if (!primaryStay) {
+    try {
+      await submitContact({
+        name: orderPayload.name,
+        phone: orderPayload.phone,
+        email: 'guest-order@samlotdiamond.com',
+        inquiry: 'Dining order request',
+        message: [orderSummaryNote, ...orderPayload.items.map(item => `${item.name} ? ${item.quantity}`)].join('\n'),
+      })
+      clearCart()
+      pendingOrder.value = null
+      orderNotice.value = 'Dining request received. Staff will confirm availability and pricing.'
+    } catch {
+      serverError.value = 'The dining request could not be sent. Your cart is still available.'
+    } finally {
+      status.value = 'idle'
+    }
+    return
   }
 
   try {
@@ -246,6 +230,7 @@ const labelClass =
 <template>
   <div class="min-h-screen bg-[#F7F5F0] pt-28 pb-24 md:pt-32 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
     <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+      <p v-if="orderNotice" role="status" class="mb-5 rounded-xl bg-white p-4">{{ orderNotice }}</p>
       <!-- Editorial Header -->
       <header class="mb-10 flex flex-col gap-5 border-b border-[#17362D]/12 pb-7 md:flex-row md:items-end md:justify-between">
         <div>
@@ -507,7 +492,7 @@ const labelClass =
             </div>
 
             <div class="text-right">
-              <p class="text-[10px] uppercase tracking-widest text-neutral-400">Total Due</p>
+              <p class="text-[10px] uppercase tracking-widest text-neutral-400">Estimated total</p>
               <p class="font-['Cinzel'] text-3xl font-semibold text-[#17362D]">
                 ${{ subtotal.toFixed(2) }}
               </p>
@@ -638,7 +623,7 @@ const labelClass =
               :disabled="status === 'sending'"
               class="w-full cursor-pointer rounded-full bg-[#17362D] px-9 py-4 text-sm font-semibold tracking-wide text-[#D4AF37] shadow-md transition-all hover:bg-[#1f473b] active:scale-[0.99] disabled:opacity-60 sm:w-auto"
             >
-              {{ status === 'sending' ? 'Saving Order...' : 'Continue to Booking & Pay →' }}
+              {{ status === 'sending' ? 'Please wait…' : stayItems.length ? 'Review stay and pricing' : 'Send dining request' }}
             </button>
           </div>
         </form>

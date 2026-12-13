@@ -1,5 +1,6 @@
 // app/composables/useApi.ts
 import type { BookingPayload } from '~/types/booking'
+import type { StayQuote, StaySelection } from '~/types/quote'
 import type { Room } from '~/types/room'
 import type { AsyncData, NuxtError, UseFetchOptions } from 'nuxt/app'
 import type { FarmFeature } from '~/types/farm'
@@ -311,7 +312,15 @@ export const useApi = () => {
       })
     },
 
-    createGuestBooking(payload: BookingPayload) {
+    quoteStay(payload: StaySelection) {
+      return $fetch<StayQuote>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'quote', payload },
+      })
+    },
+
+    createGuestBooking(payload: { quote_token: string; first_name: string; last_name: string; phone: string; email: string; notes: string; payment_method: string }) {
       return $fetch<{ booking_code: string }>('/api/checkout', {
         method: 'POST',
         headers: { 'X-Checkout-Request': '1' },

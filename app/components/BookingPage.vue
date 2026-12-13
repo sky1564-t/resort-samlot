@@ -1,229 +1,163 @@
-<!-- app/pages/booking.vue -->
 <script setup lang="ts">
-import { computed, watch, onMounted } from 'vue'
-import { useHead } from '#imports'
-import { getCartItemTotal } from '~/composables/useCart'
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
+import type { StayLine, StayQuote } from '~/types/quote'
+import type { Room } from '~/types/room'
 
-useHead({
-  title: 'Booking & Payment | Samlot Diamond Resort',
-})
-
-interface PendingCartOrder {
-  orderCode: string
-  createdAt?: string
-  name: string
-  firstName?: string
-  lastName?: string
-  phone: string
-  serviceType: 'dine_in' | 'deliver_to_stay' | 'pickup'
-  location: string
-  servingTime: string
-  paymentMethod: 'pay_at_restaurant' | 'charge_to_room' | 'bakong_khqr'
-  notes: string
-  checkIn?: string
-  checkOut?: string
-  nights?: number
-  itemCount: number
-  subtotal: number
-  items: Array<{
-    id: number | string
-    name: string
-    price: number
-    quantity: number
-    itemType?: string
-    checkIn?: string
-    checkOut?: string
-    nights?: number
-    lead_time?: string
-  }>
-}
+useHead({ title: 'Booking & Payment | Samlot Diamond Resort' })
 
 const route = useRoute()
+const { quoteStay } = useApi()
+const { stayItems, initCart, removeItem } = useCart()
 const {
-  items: cartItems,
-  initCart,
-  updateQty,
-  removeItem,
-  clearCart,
-} = useCart()
-
-const pendingOrder = useState<PendingCartOrder | null>('pending-cart-order', () => null)
-
-const {
-  form,
-  rooms,
-  bookingAddOns,
-  selectedAddOnItems,
-  toggleAddOn,
-  errors,
-  status,
-  serverError,
-  available,
-  remainingUnits,
-  availabilityMessage,
-  nights,
-  rate,
-  addonsTotal,
-  total: stayAndAddonsTotal,
-  bookingCode,
-  activeBooking,
-  isCheckingPayment,
-  paymentMessage,
-  verifyPaymentNow,
-  submitTransferReference,
-  switchPaymentMethod,
-  reset,
-  submit,
+  form, rooms, bookingAddOns, toggleAddOn, errors, status, serverError,
+  bookingCode, activeBooking, isCheckingPayment, paymentMessage, verifyPaymentNow,
+  submitTransferReference, switchPaymentMethod, reset, submit, validateGuest,
 } = useBooking()
 
-const selectedRoom = computed(
-  () => rooms.value.find((room) => room.name === form.room || room.slug === form.room) ?? null
-)
+const step = ref(1)
+const lines = ref<StayLine[]>([])
+const quote = ref<StayQuote | null>(null)
+const quoting = ref(false)
+const quoteError = ref('')
+const stepHeading = ref<HTMLElement>()
+const cartDatesChanged = ref(false)
+const useCartSelection = route.query.fromCartOrder === '1'
+const pendingOrder = useState<{ firstName?: string; lastName?: string; phone?: string; notes?: string } | null>('pending-cart-order', () => null)
+const numChildren = Number(route.query.children || 0)
+if (Number.isInteger(numChildren) && numChildren >= 0) form.children = numChildren
 
-const hasRoomSelected = computed(() => Boolean(selectedRoom.value))
+const dateLabel = computed(() => [form.checkIn, form.checkOut].filter(Boolean).join(' ? '))
+const selectedLine = (id: number) => lines.value.find(line => line.accommodation_type === id)
 
-const isSameAsSelectedRoom = (item: any) => {
-  if (!selectedRoom.value || item.itemType !== 'stay') return false
-  const sameName =
-    String(item.name || '').trim().toLowerCase() ===
-    String(selectedRoom.value.name || '').trim().toLowerCase()
-  const sameDates =
-    (!item.checkIn || item.checkIn === form.checkIn) &&
-    (!item.checkOut || item.checkOut === form.checkOut)
-  return sameName && sameDates
-}
-
-const extraCartItems = computed(() =>
-  cartItems.value.filter((item) => !isSameAsSelectedRoom(item))
-)
-
-const extraCartSubtotal = computed(() =>
-  Number(
-    extraCartItems.value
-      .reduce((sum, item) => sum + getCartItemTotal(item), 0)
-      .toFixed(2)
-  )
-)
-
-const combinedTotal = computed(() =>
-  Number((stayAndAddonsTotal.value + extraCartSubtotal.value).toFixed(2))
-)
-
-const toLocalIso = (d: Date) => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-const addDaysIso = (isoDate: string, days: number) => {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  if (!y || !m || !d) return ''
-  return toLocalIso(new Date(y, m - 1, d + days))
-}
-
-const todayIso = toLocalIso(new Date())
-
-watch(
-  () => form.checkIn,
-  (newIn) => {
-    if (!newIn) return
-    if (!form.checkOut || form.checkOut <= newIn) {
-      form.checkOut = addDaysIso(newIn, 1)
-    }
+const toggleRoom = (room: Room) => {
+  if (selectedLine(room.id)) {
+    lines.value = lines.value.filter(line => line.accommodation_type !== room.id)
+    return
   }
-)
-
-const mapCartPaymentMethod = (method?: string) => {
-  if (method === 'bakong_khqr') return 'bakong_khqr'
-  if (method === 'charge_to_room' || method === 'bank_transfer') return 'bank_transfer'
-  if (method === 'pay_at_restaurant' || method === 'pay_at_resort') return 'pay_at_resort'
-  return null
+  lines.value.push({
+    accommodation_type: room.id,
+    quantity: 1,
+    adults: Math.min(form.adults, room.max_adults),
+    children: Math.min(form.children, room.max_children),
+  })
 }
 
 onMounted(() => {
   initCart()
-
   clearLegacyCheckoutStorage()
-
-  const queryRoom = typeof route.query.room === 'string' ? route.query.room.trim() : ''
-  const queryCheckIn = typeof route.query.checkIn === 'string' ? route.query.checkIn.trim() : ''
-  const queryCheckOut = typeof route.query.checkOut === 'string' ? route.query.checkOut.trim() : ''
-
-  if (queryRoom) form.room = queryRoom
-  if (queryCheckIn) form.checkIn = queryCheckIn
-  if (queryCheckOut) form.checkOut = queryCheckOut
-
-  const fromCart = route.query.fromCartOrder === '1' || Boolean(pendingOrder.value)
-
-  if (fromCart) {
-    const qPayment = typeof route.query.payment === 'string' ? route.query.payment.trim() : ''
-    if (pendingOrder.value?.firstName && !form.firstName) form.firstName = pendingOrder.value.firstName
-    if (pendingOrder.value?.lastName && !form.lastName) form.lastName = pendingOrder.value.lastName
-    if (pendingOrder.value?.phone && !form.phone) form.phone = pendingOrder.value.phone
-    if (pendingOrder.value?.notes && !form.notes) form.notes = pendingOrder.value.notes
-
-    if (!form.checkIn && pendingOrder.value?.checkIn) form.checkIn = pendingOrder.value.checkIn
-    if (!form.checkOut && pendingOrder.value?.checkOut) form.checkOut = pendingOrder.value.checkOut
-
-    const mappedPay = mapCartPaymentMethod(qPayment || pendingOrder.value?.paymentMethod)
-    if (mappedPay) form.paymentMethod = mappedPay
+  if (useCartSelection) {
+    const pending = pendingOrder.value
+    if (pending) {
+      form.firstName = pending.firstName || ''
+      form.lastName = pending.lastName || ''
+      form.phone = pending.phone || ''
+      form.notes = pending.notes || ''
+    }
+    if (route.query.payment === 'bank_transfer' || route.query.payment === 'pay_at_resort') form.paymentMethod = route.query.payment
+    cartDatesChanged.value = stayItems.value.some(item => item.checkIn !== form.checkIn || item.checkOut !== form.checkOut)
   }
+  untilRoomsReady()
 })
 
-const khqrImageUrl = computed(() => {
-  const payload = activeBooking.value?.khqr_payload
-  if (!payload) return ''
-  return `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(payload)}`
-})
-
-const handleFlexibleSubmit = async () => {
-  const previousRoom = form.room
-  const hasCartOrAddons = cartItems.value.length > 0 || selectedAddOnItems.value.length > 0
-
-  if (!hasRoomSelected.value && hasCartOrAddons) {
-    form.room = 'Dining & Orchard Order'
+// initialize the selection after the room catalog is available.
+const untilRoomsReady = () => {
+  const applySelection = () => {
+    if (lines.value.length) return
+    if (useCartSelection) {
+      for (const item of stayItems.value) {
+        const room = rooms.value.find(candidate => `stay-${candidate.id}` === String(item.id))
+        if (!room) continue
+        if (!selectedLine(room.id)) {
+          toggleRoom(room)
+          selectedLine(room.id)!.quantity = item.quantity
+        } else {
+          selectedLine(room.id)!.quantity += item.quantity
+        }
+      }
+    } else {
+      const room = rooms.value.find(candidate => candidate.name === form.room || candidate.slug === form.room)
+      if (room) toggleRoom(room)
+    }
   }
+  if (rooms.value.length) applySelection()
+  else watch(rooms, applySelection, { once: true })
+}
 
-  const cartLines = extraCartItems.value.map((c) => {
-    const lineTotal = getCartItemTotal(c)
-    const stayInfo =
-      c.itemType === 'stay' && c.checkIn && c.checkOut
-        ? ` [${c.checkIn}→${c.checkOut}, ${c.nights || 1}n]`
-        : ''
-    return `${c.name}${stayInfo} x${c.quantity} ($${lineTotal.toFixed(2)})`
-  })
+const selection = computed(() => ({
+  check_in: form.checkIn,
+  check_out: form.checkOut,
+  lines: lines.value,
+  extras: form.addons,
+}))
+const signature = computed(() => JSON.stringify(selection.value))
+watch(signature, () => { quote.value = null; quoteError.value = '' })
 
-  const extraNotes = [
-    pendingOrder.value?.orderCode ? `Cart Ref: ${pendingOrder.value.orderCode}` : '',
-    cartLines.length ? `Cart Items: ${cartLines.join(', ')}` : '',
-  ]
-    .filter(Boolean)
-    .join(' | ')
+const goToStep = async (next: number) => {
+  step.value = next
+  await nextTick()
+  stepHeading.value?.focus()
+}
 
-  await submit({
-    extraAmount: extraCartSubtotal.value,
-    extraNotes,
-    allowCartOnly: hasCartOrAddons,
-  })
-
-  if (status.value === 'sent' || status.value === 'awaiting_payment') {
-    if (cartItems.value.length) clearCart()
-    pendingOrder.value = null
-  } else {
-    form.room = previousRoom
+const getQuote = async () => {
+  if (quoting.value) return
+  quote.value = null
+  quoteError.value = ''
+  const current = signature.value
+  quoting.value = true
+  try {
+    const result = await quoteStay(JSON.parse(current))
+    if (signature.value !== current) return
+    quote.value = result
+    await goToStep(2)
+  } catch (error: any) {
+    if (signature.value !== current) return
+    const details = error?.data?.data
+    quoteError.value = details?.detail || details?.non_field_errors?.[0] || 'Could not confirm availability. Check dates, room quantities and guests, then try again.'
+  } finally {
+    quoting.value = false
   }
 }
 
-const paymentMethods = [
-  { value: 'bakong_khqr' as const, label: 'Bakong KHQR', sub: 'Instant QR scan' },
-  { value: 'bank_transfer' as const, label: 'Bank Transfer', sub: 'ABA / ACLEDA' },
-  { value: 'pay_at_resort' as const, label: 'Pay at Resort', sub: 'Settle at check-in' },
-]
+const advance = async () => {
+  if (step.value === 1) {
+    await getQuote()
+  } else if (step.value === 2) {
+    if (validateGuest()) await goToStep(3)
+    else await nextTick(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+  } else if (quote.value) {
+    await submit(quote.value.quote_token)
+    if (status.value === 'sent' || status.value === 'awaiting_payment') {
+      if (useCartSelection) {
+        const ids = new Set(lines.value.map(line => `stay-${line.accommodation_type}`))
+        for (const item of stayItems.value) if (ids.has(String(item.id))) removeItem(item.id)
+        pendingOrder.value = null
+      }
+    } else if (status.value === 'error') {
+      quote.value = null
+    }
+  }
+}
 
-const inputClass =
-  'w-full rounded-xl border border-neutral-200/90 bg-[#FAF9F6] px-4 py-3 text-sm text-neutral-900 outline-none transition-all placeholder:text-neutral-400 focus:border-[#17362D] focus:bg-white focus:ring-2 focus:ring-[#17362D]/15'
-const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
+const restart = () => {
+  reset()
+  lines.value = []
+  quote.value = null
+  void goToStep(1)
+}
+
+const khqrImageUrl = computed(() => {
+  const payload = activeBooking.value?.khqr_payload
+  return payload ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(payload)}` : ''
+})
+
+const paymentMethods = [
+  { value: 'bakong_khqr', label: 'Bakong KHQR', sub: 'Scan a KHQR code' },
+  { value: 'bank_transfer', label: 'Bank transfer', sub: 'Submit a transfer reference' },
+  { value: 'pay_at_resort', label: 'Pay at resort', sub: 'Settle at the resort' },
+] as const
+const inputClass = 'mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[#17362D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#17362D]'
+const labelClass = 'block text-sm font-medium text-[#17362D]'
+const money = (amount: string | number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(amount))
 </script>
 
 <template>
@@ -243,19 +177,7 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
           </h1>
         </div>
 
-        <!-- Step Indicator -->
-        <div class="flex items-center gap-3 text-xs">
-          <NuxtLink
-            to="/cart"
-            class="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 font-medium text-neutral-500 transition hover:border-[#17362D] hover:text-[#17362D]"
-          >
-            <span class="text-[10px]">01</span> Cart
-          </NuxtLink>
-          <span class="h-px w-5 bg-neutral-300" />
-          <span class="inline-flex items-center gap-2 rounded-full bg-[#17362D] px-3.5 py-1.5 font-semibold text-[#D4AF37] shadow-sm">
-            <span class="text-[10px] opacity-80">02</span> Booking &amp; Pay
-          </span>
-        </div>
+        <NuxtLink v-if="useCartSelection" to="/cart" class="self-start text-sm font-medium underline">Back to cart</NuxtLink>
       </header>
 
       <!-- Awaiting Payment -->
@@ -271,16 +193,16 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
             Booking Code: <span class="font-mono font-bold">{{ bookingCode }}</span>
           </h2>
           <p class="mt-2 text-sm text-neutral-500">
-            {{ form.room }}
-            <template v-if="selectedRoom">
-              • {{ form.checkIn }} → {{ form.checkOut }} ({{ nights }} night{{ nights > 1 ? 's' : '' }})
+            {{ activeBooking?.room_name }}
+            <template v-if="activeBooking?.check_in">
+              · {{ activeBooking.check_in }} → {{ activeBooking.check_out }}
             </template>
-            <template v-else-if="form.checkIn">
-              • {{ form.checkIn }}
+            <template v-else-if="activeBooking?.check_in">
+              • {{ activeBooking?.check_in }}
             </template>
           </p>
           <p class="mt-3 font-['Cinzel'] text-2xl font-semibold text-[#C8A45D]">
-            Total Due: ${{ activeBooking?.total_amount || combinedTotal.toFixed(2) }}
+            Total Due: ${{ activeBooking?.total_amount }}
           </p>
         </div>
 
@@ -378,11 +300,11 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
           {{
             activeBooking?.payment_status === 'paid'
               ? 'Reservation & Payment Confirmed'
-              : 'Reservation Confirmed'
+              : 'Reservation Request Received'
           }}
         </p>
         <h2 class="mt-2 font-['Cinzel'] text-2xl font-medium text-[#17362D] sm:text-4xl">
-          Thank You, {{ form.firstName }}
+          {{ form.firstName ? `Thank you, ${form.firstName}` : 'Thank you' }}
         </h2>
         <p class="mt-3 text-sm text-neutral-500">
           Your booking request has been received. Please save your reservation code below.
@@ -394,16 +316,18 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
             {{ bookingCode }}
           </p>
           <p class="mt-3 text-xs text-neutral-600 sm:text-sm">
-            {{ form.room }}
-            <template v-if="selectedRoom">
-              • {{ form.checkIn }} → {{ form.checkOut }} ({{ nights }} night{{ nights > 1 ? 's' : '' }})
+            {{ activeBooking?.room_name }}
+            <template v-if="activeBooking?.check_in">
+              · {{ activeBooking.check_in }} → {{ activeBooking.check_out }}
             </template>
-            <template v-else-if="form.checkIn">
-              • {{ form.checkIn }}
+            <template v-else-if="activeBooking?.check_in">
+              • {{ activeBooking?.check_in }}
             </template>
           </p>
-          <p class="mt-2 font-['Cinzel'] text-xl font-semibold text-[#C8A45D]">
-            Total: ${{ activeBooking?.total_amount || combinedTotal.toFixed(2) }}
+          <RoomsReservationSummary v-if="activeBooking?.price_snapshot?.lines?.length"
+            :quote="activeBooking.price_snapshot" class="mt-4 text-left" />
+          <p v-else class="mt-2 font-['Cinzel'] text-xl font-semibold text-[#C8A45D]">
+            Total: ${{ activeBooking?.total_amount }}
           </p>
           <p class="mt-3 inline-block rounded-full bg-emerald-100 px-3.5 py-1 text-xs font-semibold capitalize text-emerald-900">
             Payment: {{ (activeBooking?.payment_status || form.paymentMethod).replace('_', ' ') }}
@@ -413,7 +337,7 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
         <button
           type="button"
           class="w-full cursor-pointer rounded-full bg-[#17362D] px-8 py-3.5 text-sm font-semibold text-[#D4AF37] transition hover:bg-[#1f473b] sm:w-auto"
-          @click="reset"
+          @click="restart"
         >
           Make Another Reservation
         </button>
@@ -446,347 +370,100 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-neutral-600'
         <button
           type="button"
           class="mt-6 w-full cursor-pointer rounded-full bg-[#17362D] px-8 py-3.5 text-sm font-semibold text-[#D4AF37] transition hover:bg-[#1f473b] sm:w-auto"
-          @click="reset"
+          @click="restart"
         >
           Try Again
         </button>
       </div>
 
-      <!-- Main Form + Summary Sidebar -->
-      <div
-        v-else
-        id="booking-form"
-        class="grid items-start gap-8 lg:grid-cols-[1fr_360px]"
-      >
-        <!-- Left: Reservation Form -->
-        <form
-          class="min-w-0 space-y-7 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] sm:p-8"
-          @submit.prevent="handleFlexibleSubmit"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200/80 pb-4">
-            <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D]">
-              Reservation Details
-            </h2>
-            <span
-              v-if="pendingOrder?.orderCode"
-              class="rounded-full bg-[#C8A45D]/15 px-3 py-1 font-mono text-xs font-semibold text-[#8C6D1F]"
-            >
-              Ref: {{ pendingOrder.orderCode }}
-            </span>
-          </div>
+      <div v-else id="booking-form" class="grid items-start gap-7 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] lg:pb-0">
+        <form class="min-w-0 rounded-3xl border border-[#17362D]/10 bg-white p-5 shadow-sm sm:p-8" @submit.prevent="advance">
+          <nav aria-label="Booking steps" class="mb-6 flex flex-wrap gap-3 border-b border-[#17362D]/10 pb-4 text-sm">
+            <button v-for="(label, index) in ['Your stay', 'Guest details', 'Payment']" :key="label"
+              type="button" :aria-current="step === index + 1 ? 'step' : undefined"
+              :disabled="index + 1 > step"
+              class="rounded-full px-3 py-2 disabled:text-neutral-400"
+              :class="step === index + 1 ? 'bg-[#17362D] text-white' : 'text-[#17362D]'"
+              @click="goToStep(index + 1)">
+              {{ label }}
+            </button>
+          </nav>
+          <h2 ref="stepHeading" tabindex="-1" class="mb-5 font-['Cinzel'] text-2xl text-[#17362D] focus:outline-none">
+            {{ ['Choose your accommodation', 'Who is staying?', 'Review and reserve'][step - 1] }}
+          </h2>
 
-          <!-- Room Selector -->
-          <div v-if="rooms.length">
-            <div class="mb-2.5 flex items-center justify-between gap-2">
-              <label class="text-xs font-medium text-neutral-600">
-                Choose Your Stay <span class="text-neutral-400">(Optional for cart orders)</span>
-              </label>
-              <button
-                v-if="form.room"
-                type="button"
-                @click="form.room = ''"
-                class="cursor-pointer text-xs font-semibold text-[#9E7C38] hover:underline"
-              >
-                Clear Room
-              </button>
+          <div v-if="step === 1" class="space-y-6">
+            <p v-if="cartDatesChanged" class="rounded-xl bg-[#FAF4E6] p-3 text-sm">Cart stays had different dates. Review the shared date range below before requesting a quote.</p>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <ResortDatePicker v-model="form.checkIn" label="Check-in" />
+              <ResortDatePicker v-model="form.checkOut" label="Check-out" :min-date="form.checkIn" />
             </div>
-
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              <button
-                v-for="room in rooms"
-                :key="room.id"
-                type="button"
-                @click="form.room = form.room === room.name ? '' : room.name"
-                :class="[
-                  'group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border text-left transition-all',
-                  form.room === room.name
-                    ? 'border-[#C8A45D] bg-[#C8A45D]/10 ring-1 ring-[#C8A45D]/40'
-                    : 'border-neutral-200 bg-[#FAF9F6]/60 hover:border-neutral-300 hover:bg-white',
-                ]"
-              >
-                <div class="relative h-24 w-full overflow-hidden bg-neutral-100">
-                  <img
-                    :src="room.cover_image || '/picture/cam2.jpg'"
-                    :alt="room.name"
-                    class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  >
-                  <span
-                    v-if="form.room === room.name"
-                    class="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#17362D] text-[#D4AF37]"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="h-3 w-3">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                  </span>
-                </div>
-
-                <div class="p-3">
-                  <p class="font-['Cinzel'] text-sm font-medium text-[#17362D]">
-                    {{ room.name }}
-                  </p>
-                  <p class="mt-0.5 text-xs font-semibold text-[#9E7C38]">
-                    ${{ Number(room.price_per_night) }}
-                    <span class="font-normal text-neutral-400">/ night</span>
-                  </p>
-                </div>
-              </button>
-            </div>
-
-            <p v-if="errors.room && !cartItems.length && !selectedAddOnItems.length" class="mt-2 text-xs text-red-600">
-              {{ errors.room }}
-            </p>
-            <template v-else-if="selectedRoom">
-              <p v-if="available === true" class="mt-2 text-xs font-medium text-emerald-700">
-                {{ remainingUnits }} {{ remainingUnits === 1 ? 'room' : 'rooms' }} available for your selected dates.
-              </p>
-              <p v-else-if="available === false" class="mt-2 text-xs font-medium text-red-600">
-                {{ availabilityMessage || 'Not available for your selected dates.' }}
-              </p>
-            </template>
-          </div>
-
-          <!-- Dates & Guests -->
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="relative z-20">
-              <label :class="labelClass">Check In</label>
-              <ResortDatePicker
-                v-model="form.checkIn"
-                placeholder="Select check-in date"
-                :min-date="todayIso"
-              />
-              <p v-if="errors.checkIn" class="mt-1 text-xs text-red-600">{{ errors.checkIn }}</p>
-            </div>
-
-            <div class="relative z-10">
-              <label :class="labelClass">Check Out</label>
-              <ResortDatePicker
-                v-model="form.checkOut"
-                placeholder="Select check-out date"
-                :min-date="form.checkIn || todayIso"
-                align="right"
-              />
-              <p v-if="errors.checkOut" class="mt-1 text-xs text-red-600">{{ errors.checkOut }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Adults</label>
-              <input v-model.number="form.adults" type="number" min="1" :class="inputClass">
-              <p v-if="errors.adults" class="mt-1 text-xs text-red-600">{{ errors.adults }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Children</label>
-              <input v-model.number="form.children" type="number" min="0" :class="inputClass">
-              <p v-if="errors.children" class="mt-1 text-xs text-red-600">{{ errors.children }}</p>
-            </div>
-          </div>
-
-          <!-- Add-ons & Linked Cart Items (Shown cleanly) -->
-          <div class="space-y-4  p-4 sm:p-5">
-    
-            <div v-if="extraCartItems.length" class="border-t border-neutral-200/80 pt-4">
-              <div class="mb-2 flex items-center justify-between">
-                <p class="text-xs font-semibold uppercase tracking-wider text-[#9E7C38]">
-                  Cart Items ({{ extraCartItems.length }})
-                </p>
-                <NuxtLink to="/cart" class="text-xs font-medium text-[#17362D] hover:underline">
-                  Edit Cart
-                </NuxtLink>
-              </div>
-
-              <div class="space-y-2">
-                <div
-                  v-for="item in extraCartItems"
-                  :key="`${item.id}-${item.checkIn || ''}-${item.checkOut || ''}`"
-                  class="flex items-center justify-between gap-3 rounded-xl border border-neutral-200/70 bg-white px-3.5 py-2.5 text-xs"
-                >
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate font-medium text-[#17362D]">{{ item.name }}</p>
-                    <p class="truncate text-[11px] text-neutral-500">
-                      ${{ getCartItemTotal(item).toFixed(2) }}
-                      <template v-if="item.itemType === 'stay' && item.nights">
-                        • {{ item.nights }}n ({{ item.checkIn }} → {{ item.checkOut }})
-                      </template>
-                      <template v-else>
-                        • ${{ Number(item.price).toFixed(2) }} × {{ item.quantity }}
-                      </template>
-                    </p>
-                  </div>
-                  <div class="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      @click="updateQty(item.id, -1)"
-                      class="h-6 w-6 cursor-pointer rounded-full border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
-                    >
-                      −
-                    </button>
-                    <span class="w-5 text-center font-semibold text-[#17362D]">{{ item.quantity }}</span>
-                    <button
-                      type="button"
-                      @click="updateQty(item.id, 1)"
-                      class="h-6 w-6 cursor-pointer rounded-full border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      @click="removeItem(item.id)"
-                      class="ml-1 cursor-pointer text-neutral-400 hover:text-red-600"
-                    >
-                      ✕
-                    </button>
-                  </div>
+            <p v-if="!rooms.length" role="status" class="text-sm text-neutral-600">No accommodations are available to select. <NuxtLink to="/rooms" class="underline">Return to rooms</NuxtLink></p>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div v-for="room in rooms" :key="room.id" class="overflow-hidden rounded-2xl border" :class="selectedLine(room.id) ? 'border-[#C8A45D]' : 'border-neutral-200'">
+                <ResponsiveImage :src="room.cover_image || '/picture/cam2.jpg'" :variants="room.image_variants" :alt="room.name" sizes="(min-width: 768px) 30vw, 90vw" class="h-32 w-full object-cover" />
+                <div class="p-4">
+                  <button type="button" :aria-pressed="!!selectedLine(room.id)" class="w-full text-left text-[#17362D]" @click="toggleRoom(room)">
+                    <span class="block font-['Cinzel'] text-base">{{ room.name }}</span>
+                    <span class="text-sm underline">{{ selectedLine(room.id) ? 'Remove from stay' : 'Select room' }}</span>
+                  </button>
+                  <template v-for="line in lines.filter(item => item.accommodation_type === room.id)" :key="line.accommodation_type">
+                    <div class="mt-3 grid grid-cols-3 gap-2">
+                      <label class="text-xs">Rooms<input v-model.number="line.quantity" type="number" min="1" max="20" required :class="inputClass"></label>
+                      <label class="text-xs">Adults / room<input v-model.number="line.adults" type="number" min="1" :max="room.max_adults" required :class="inputClass"></label>
+                      <label class="text-xs">Children / room<input v-model.number="line.children" type="number" min="0" :max="room.max_children" required :class="inputClass"></label>
+                    </div>
+                  </template>
                 </div>
               </div>
             </div>
+            <details class="rounded-2xl bg-[#FAF9F6] p-4 text-[#17362D]" :open="form.addons.length > 0">
+              <summary class="cursor-pointer font-medium">Optional stay extras</summary>
+              <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                <label v-for="extra in bookingAddOns" :key="extra.id" class="flex gap-2 text-sm">
+                  <input type="checkbox" class="accent-[#17362D]" :checked="form.addons.includes(extra.id)" @change="toggleAddOn(extra.id)">
+                  {{ extra.label }}
+                </label>
+              </div>
+            </details>
           </div>
 
-          <!-- Guest Information -->
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label :class="labelClass">First Name</label>
-              <input v-model="form.firstName" type="text" placeholder="First name" :class="inputClass">
-              <p v-if="errors.firstName" class="mt-1 text-xs text-red-600">{{ errors.firstName }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Last Name</label>
-              <input v-model="form.lastName" type="text" placeholder="Last name" :class="inputClass">
-              <p v-if="errors.lastName" class="mt-1 text-xs text-red-600">{{ errors.lastName }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Phone / Telegram</label>
-              <input v-model="form.phone" type="text" placeholder="+855" :class="inputClass">
-              <p v-if="errors.phone" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Email <span class="text-neutral-400">(Optional)</span></label>
-              <input v-model="form.email" type="email" placeholder="guest@example.com" :class="inputClass">
-            </div>
+          <div v-else-if="step === 2" class="grid gap-4 sm:grid-cols-2">
+            <label class="text-sm">First name<input v-model="form.firstName" required autocomplete="given-name" :aria-invalid="!!errors.firstName" :class="inputClass"><span v-if="errors.firstName" class="text-red-700">{{ errors.firstName }}</span></label>
+            <label class="text-sm">Last name<input v-model="form.lastName" required autocomplete="family-name" :aria-invalid="!!errors.lastName" :class="inputClass"><span v-if="errors.lastName" class="text-red-700">{{ errors.lastName }}</span></label>
+            <label class="text-sm">Phone<input v-model="form.phone" required type="tel" autocomplete="tel" :aria-invalid="!!errors.phone" :class="inputClass"><span v-if="errors.phone" class="text-red-700">{{ errors.phone }}</span></label>
+            <label class="text-sm">Email (optional)<input v-model="form.email" type="email" autocomplete="email" :class="inputClass"></label>
+            <label class="text-sm sm:col-span-2">Special requests<textarea v-model="form.notes" rows="3" maxlength="2000" :class="inputClass" /></label>
           </div>
 
-          <!-- 3-Column Horizontal Payment Method Cards -->
-          <div>
-            <label :class="labelClass">Payment Method</label>
-            <div class="grid gap-3 sm:grid-cols-3">
-              <button
-                v-for="pm in paymentMethods"
-                :key="pm.value"
-                type="button"
-                @click="form.paymentMethod = pm.value"
-                :class="[
-                  'cursor-pointer rounded-2xl border px-4 py-4 text-left transition-all',
-                  form.paymentMethod === pm.value
-                    ? 'border-[#C8A45D] bg-[#C8A45D]/10 ring-1 ring-[#C8A45D]/40'
-                    : 'border-neutral-200 bg-[#FAF9F6]/60 hover:border-neutral-300 hover:bg-white',
-                ]"
-              >
-                <p class="text-sm font-semibold text-neutral-900">{{ pm.label }}</p>
-                <p class="mt-0.5 text-xs text-neutral-500">{{ pm.sub }}</p>
-              </button>
-            </div>
-          </div>
+          <fieldset v-else class="grid gap-3">
+            <legend class="mb-2 text-sm font-medium">Payment method</legend>
+            <label v-for="method in paymentMethods" :key="method.value" class="flex cursor-pointer gap-3 rounded-xl border p-4" :class="form.paymentMethod === method.value ? 'border-[#C8A45D] bg-[#FAF4E6]' : 'border-neutral-200'">
+              <input v-model="form.paymentMethod" type="radio" name="payment" :value="method.value" class="accent-[#17362D]">
+              <span><strong class="block text-[#17362D]">{{ method.label }}</strong><span class="text-sm text-neutral-600">{{ method.sub }}</span></span>
+            </label>
+          </fieldset>
 
-          <!-- Special Request -->
-          <div>
-            <label :class="labelClass">Special Request</label>
-            <textarea
-              v-model="form.notes"
-              rows="3"
-              placeholder="Any special requests or arrival notes..."
-              :class="[inputClass, 'resize-none']"
-            />
-          </div>
-
-          <div
-            v-if="serverError"
-            class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {{ serverError }}
-          </div>
-
-          <div class="flex justify-end pt-2">
-            <button
-              type="submit"
-              :disabled="hasRoomSelected && available === false"
-              class="w-full cursor-pointer rounded-full bg-[#17362D] px-9 py-4 text-sm font-semibold tracking-wide text-[#D4AF37] shadow-md transition hover:bg-[#1f473b] active:scale-[0.99] disabled:opacity-50 sm:w-auto"
-            >
-              {{
-                form.paymentMethod === 'pay_at_resort'
-                  ? 'Confirm Booking'
-                  : 'Proceed to Payment →'
-              }}
+          <p v-if="quoteError || (step === 3 && serverError)" role="alert" class="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">{{ quoteError || serverError }}</p>
+          <div class="mt-6 flex flex-wrap justify-between gap-3">
+            <button v-if="step > 1" type="button" class="rounded-full px-4 py-3 text-sm text-[#17362D] underline" @click="goToStep(step - 1)">Back</button>
+            <button v-if="step === 3 && !quote" type="button" class="rounded-full bg-[#17362D] px-5 py-3 text-sm text-white" @click="goToStep(1)">Review a new quote</button>
+            <button v-else type="submit" :disabled="quoting || (step === 1 && (!lines.length || !form.checkIn || !form.checkOut))"
+              class="ml-auto rounded-full bg-[#17362D] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
+              {{ step === 1 ? (quoting ? 'Checking your stay?' : 'Check availability & price') : step === 2 ? 'Continue to payment' : 'Reserve this stay' }}
             </button>
           </div>
         </form>
 
-        <!-- Right: Sticky Summary Card -->
-        <aside class="h-fit min-w-0 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] sm:p-7 lg:sticky lg:top-28">
-          <h3 class="font-['Cinzel'] text-xl font-medium text-[#17362D]">
-            Order Summary
-          </h3>
-
-          <div
-            v-if="selectedRoom"
-            class="mt-4 overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#FAF9F6]"
-          >
-            <img
-              :src="selectedRoom.cover_image || '/picture/cam2.jpg'"
-              :alt="selectedRoom.name"
-              class="h-32 w-full object-cover"
-            >
-            <div class="p-3.5">
-              <p class="font-['Cinzel'] text-sm font-semibold text-[#17362D]">
-                {{ selectedRoom.name }}
-              </p>
-              <p class="mt-0.5 text-xs font-medium text-[#9E7C38]">
-                ${{ Number(selectedRoom.price_per_night) }} / night
-              </p>
-            </div>
-          </div>
-
-          <div class="mt-5 space-y-3 text-sm">
-            <div class="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3">
-              <span class="text-neutral-500">Stay</span>
-              <span class="max-w-[180px] truncate text-right font-medium text-[#17362D]">
-                {{ selectedRoom ? selectedRoom.name : (form.room || 'None selected') }}
-              </span>
-            </div>
-            <div class="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3">
-              <span class="text-neutral-500">Dates</span>
-              <span class="font-medium text-[#17362D]">
-                {{ form.checkIn || '-' }} → {{ form.checkOut || '-' }}
-              </span>
-            </div>
-            <div class="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3">
-              <span class="text-neutral-500">Nights</span>
-              <span class="font-medium text-[#17362D]">{{ nights }}</span>
-            </div>
-            <div v-if="Number(rate) > 0" class="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3">
-              <span class="text-neutral-500">Rate</span>
-              <span class="font-medium text-[#17362D]">${{ Number(rate) }} / night</span>
-            </div>
-            <div v-if="addonsTotal > 0" class="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3">
-              <span class="text-neutral-500">Add-ons ({{ selectedAddOnItems.length }})</span>
-              <span class="font-medium text-[#17362D]">${{ addonsTotal.toFixed(2) }}</span>
-            </div>
-            <div v-if="extraCartSubtotal > 0" class="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3">
-              <span class="text-neutral-500">Cart Items ({{ extraCartItems.length }})</span>
-              <span class="font-medium text-[#17362D]">${{ extraCartSubtotal.toFixed(2) }}</span>
-            </div>
-          </div>
-
-          <div class="mt-5 rounded-2xl bg-[#17362D] p-5 text-white">
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="text-xs uppercase tracking-widest text-white/70">Total Due</span>
-              <span class="font-['Cinzel'] text-3xl font-semibold text-[#D4AF37]">
-                ${{ combinedTotal.toFixed(2) }}
-              </span>
-            </div>
-          </div>
-        </aside>
+        <div class="hidden lg:sticky lg:top-28 lg:block">
+          <RoomsReservationSummary :quote="quote" :dates="dateLabel" />
+        </div>
+        <details class="fixed inset-x-0 bottom-0 z-40 border-t border-[#17362D]/15 bg-[#FAF9F6] shadow-lg lg:hidden">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-semibold text-[#17362D]">
+            Stay summary <span>{{ quote ? money(quote.total) : 'View details' }} ▴</span>
+          </summary>
+          <div class="max-h-[55dvh] overflow-y-auto"><RoomsReservationSummary :quote="quote" :dates="dateLabel" /></div>
+        </details>
       </div>
     </div>
   </div>

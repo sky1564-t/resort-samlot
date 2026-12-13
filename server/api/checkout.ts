@@ -31,10 +31,11 @@ export default defineEventHandler(async (event) => {
   const action = method === 'GET' ? 'status' : body?.action
   const [code = '', verifier = ''] = (getCookie(event, SESSION_COOKIE) || '').split('.')
   const creating = action === 'create'
-  if (!['create', 'status', 'update', 'verify'].includes(action)) {
+  const quoting = action === 'quote'
+  if (!['create', 'quote', 'status', 'update', 'verify'].includes(action)) {
     throw createError({ statusCode: 400 })
   }
-  if (!creating && (
+  if (!creating && !quoting && (
     !CHECKOUT_CODE.test(code) || !VERIFIER.test(verifier)
     || (method === 'POST' && body?.bookingCode !== code)
   )) {
@@ -42,15 +43,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const suffix = action === 'verify' ? 'verify/' : ''
-  const path = creating ? '/bookings/create/' : `/bookings/${code}/payment/${suffix}`
+  const path = quoting ? '/bookings/quote/' : creating ? '/bookings/create/' : `/bookings/${code}/payment/${suffix}`
   const base = (config.apiInternalBase || config.public.apiBase).replace(/\/+$/, '')
   // forward only the checkout verifier and the specific command payload.
   const response = await $fetch.raw<{
     booking_code?: string
   }>(base + path, {
     method,
-    body: creating || action === 'update' ? body?.payload : undefined,
-    headers: creating ? undefined : { 'X-Checkout-Session': verifier },
+    body: creating || quoting || action === 'update' ? body?.payload : undefined,
+    headers: creating || quoting ? undefined : { 'X-Checkout-Session': verifier },
     redirect: 'error',
     ignoreResponseError: true,
     retry: 0,

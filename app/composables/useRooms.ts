@@ -3,6 +3,7 @@ import type { Room } from '~/types/room'
 
 export const useRooms = () => {
   const api = useApi()
+  let requestId = 0
 
   const availability = ref<{
     available: boolean
@@ -28,6 +29,7 @@ export const useRooms = () => {
       return null
     }
 
+    const current = ++requestId
     try {
       availabilityStatus.value = 'checking'
 
@@ -37,6 +39,7 @@ export const useRooms = () => {
         checkOut
       )
 
+      if (current !== requestId) return null
       availability.value = response
       availabilityStatus.value = Boolean(response?.available)
         ? 'available'
@@ -44,12 +47,13 @@ export const useRooms = () => {
 
       return response
     } catch (error) {
-      availabilityStatus.value = 'error'
+      if (current === requestId) availabilityStatus.value = 'error'
       throw error
     }
   }
 
   const resetAvailability = () => {
+    requestId++
     availability.value = null
     availabilityStatus.value = 'idle'
   }
