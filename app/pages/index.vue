@@ -1,6 +1,5 @@
 <!-- app/pages/index.vue -->
 <script setup lang="ts">
-import FarmPage from '~/components/FarmPgae.vue'
 useHead({
   title: 'Samlot Diamond Resort | Luxury Mountain Retreat in Battambang',
 })
@@ -18,6 +17,6 @@ onMounted(() => {
     <HomeResortView />
     <HomeOurFood />
     <HomeRoomSection />
-    <FarmPage />
+
   </div>
 </template>

@@ -60,72 +60,172 @@ const amenityList = computed(() => {
 </script>
 
 <template>
-  <div>
+  <div class="min-h-screen bg-[#F7F5F0] font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
+    <!-- Loading State -->
     <div
       v-if="pending"
-      class="flex min-h-[60vh] items-center justify-center"
+      class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 space-y-8"
     >
-      Loading...
+      <div class="h-[55vh] animate-pulse rounded-[2rem] bg-white/80" />
+      <div class="grid gap-8 lg:grid-cols-[2fr_380px]">
+        <div class="h-80 animate-pulse rounded-[2rem] bg-white" />
+        <div class="h-80 animate-pulse rounded-[2rem] bg-white" />
+      </div>
     </div>
 
+    <!-- Error / Not Found State -->
     <div
       v-else-if="error || !room"
-      class="flex min-h-[60vh] items-center justify-center"
+      class="flex min-h-[65vh] items-center justify-center px-4 py-16"
     >
-      <p class="text-red-600">
-        Unable to load room.
-      </p>
+      <div class="w-full max-w-md rounded-[2rem] border border-[#17362D]/10 bg-white p-8 text-center shadow-xs">
+        <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.28em] text-[#9E7C38]">
+          Accommodation
+        </p>
+        <h1 class="mt-2 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
+          Room Not Found
+        </h1>
+        <p class="mt-2 text-sm text-neutral-500">
+          We couldn't load this accommodation. It may have been moved or is currently unavailable.
+        </p>
+        <NuxtLink
+          to="/rooms"
+          class="mt-6 inline-block rounded-full bg-[#17362D] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] transition hover:bg-[#1f473b]"
+        >
+          ← Back to Rooms &amp; Suites
+        </NuxtLink>
+      </div>
     </div>
 
     <template v-else>
       <!-- Hero -->
-      <section class="relative h-[70vh] overflow-hidden">
+      <section class="relative h-[68vh] min-h-[440px] overflow-hidden">
         <ResponsiveImage
           :src="heroImage || '/picture/34.jpg'"
           :variants="room.cover_image ? room.image_variants : room.images?.[0]?.image_variants"
-          :alt="room.name"
           sizes="100vw"
           loading="eager"
+          :alt="room.name"
           class="absolute inset-0 h-full w-full object-cover"
         />
-        <div class="absolute inset-0 bg-black/45" />
 
-        <div class="relative flex h-full items-center justify-center px-6 text-center text-white">
-          <div>
-            <p class="mb-4 text-sm uppercase tracking-[0.35em] text-[#d4af37]">
-              Accommodation
-            </p>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#17362D]/85 via-black/40 to-black/30" />
 
-            <h1 class="font-serif text-5xl md:text-7xl">
+        <!-- Back Navigation -->
+        <div class="relative z-10 mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+          <NuxtLink
+            to="/rooms"
+            class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/25 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-xs transition hover:border-[#D4AF37] hover:text-[#D4AF37]"
+          >
+            <span>←</span>
+            <span>All Accommodations</span>
+          </NuxtLink>
+        </div>
+
+        <div class="relative z-10 flex h-[calc(100%-64px)] items-center justify-center px-6 text-center text-white">
+          <div class="max-w-3xl">
+            <div class="mb-4 flex items-center justify-center gap-3">
+              <span class="h-px w-8 bg-[#D4AF37]" />
+              <p class="font-['Cinzel'] text-xs uppercase tracking-[0.35em] text-[#D4AF37]">
+                Samlot Diamond Resort
+              </p>
+              <span class="h-px w-8 bg-[#D4AF37]" />
+            </div>
+
+            <h1 class="font-['Cinzel'] text-4xl font-medium tracking-wide sm:text-5xl md:text-6xl">
               {{ room.name }}
             </h1>
+
+            <p class="mt-4 font-['Cinzel'] text-lg text-[#D4AF37]">
+              ${{ Number(room.price_per_night || 0).toLocaleString() }}
+              <span class="font-['Inter'] text-xs font-normal uppercase tracking-widest text-white/80">
+                / night
+              </span>
+            </p>
           </div>
         </div>
       </section>
 
-      <!-- Content -->
-      <section class="bg-white py-20">
-        <div class="mx-auto max-w-7xl px-6">
-          <div class="grid gap-16 lg:grid-cols-[2fr_380px]">
-            <!-- Main -->
-            <div>
-              <h2 class="font-serif text-4xl">
-                About This Room
-              </h2>
-
-              <p class="mt-6 leading-8 text-neutral-600">
-                {{ room.description }}
+      <!-- Main Content -->
+      <section class="py-12 sm:py-16">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <!-- Key Specs Strip -->
+          <div class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Bed Type</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#17362D]">
+                {{ room.bed_type || 'King Bed' }}
               </p>
+            </div>
+            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Capacity</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#17362D]">
+                {{ room.max_adults }} adults ? {{ room.max_children }} children
+              </p>
+            </div>
+            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Room Size</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#17362D]">
+                {{ room.size_sqm ? `${room.size_sqm} m²` : 'Spacious' }}
+              </p>
+            </div>
+            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Availability</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#C8A45D]">
+                {{ availability ? `${availability.remaining_units} available` : 'Select dates' }}
+              </p>
+            </div>
+          </div>
 
-              <div class="mt-8 overflow-hidden rounded-3xl">
+          <div class="grid gap-10 lg:grid-cols-[2fr_380px] lg:items-start">
+            <!-- Left Column -->
+            <div class="space-y-8">
+              <!-- About Card -->
+              <div class="rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
+                <div class="mb-2 flex items-center gap-2.5">
+                  <span class="h-px w-6 bg-[#C8A45D]" />
+                  <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.25em] text-[#9E7C38]">
+                    Overview
+                  </p>
+                </div>
+                <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D] sm:text-3xl">
+                  About This Accommodation
+                </h2>
+
+                <p class="mt-5 whitespace-pre-line text-sm leading-8 text-neutral-600 sm:text-base">
+                  {{ room.description || 'Relax surrounded by the peaceful mountains and orchards of Samlot Diamond Resort.' }}
+                </p>
+              </div>
+
+              <div class="overflow-hidden rounded-3xl">
                 <RoomPhotoGallery :room="room" sizes="(min-width: 1024px) 55vw, 94vw" />
               </div>
-              <details v-if="amenityList.length" class="mt-8 rounded-2xl border border-neutral-200 bg-[#FAF9F6] p-5">
-                <summary class="cursor-pointer font-['Cinzel'] text-xl text-[#17362D]">Amenities</summary>
-                <ul class="mt-4 grid list-disc gap-2 pl-5 text-sm text-neutral-700 sm:grid-cols-2">
-                  <li v-for="amenity in amenityList" :key="amenity.key">{{ amenity.label }}</li>
-                </ul>
-              </details>
+
+              <!-- Amenities Card -->
+              <div
+                v-if="amenityList.length"
+                class="rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]"
+              >
+                <div class="mb-6">
+                  <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.25em] text-[#9E7C38]">
+                    Included Comforts
+                  </p>
+                  <h3 class="mt-1 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
+                    Amenities
+                  </h3>
+                </div>
+
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <div
+                    v-for="amenity in amenityList"
+                    :key="amenity.key"
+                    class="flex items-center gap-3 rounded-2xl border border-[#17362D]/10 bg-[#FAF9F6] px-4 py-3 text-sm font-medium text-[#17362D]"
+                  >
+                    <span class="h-2 w-2 shrink-0 rounded-full bg-[#C8A45D]" />
+                    <span>{{ amenity.label }}</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <aside class="h-fit rounded-3xl border border-[#17362D]/10 bg-[#FAF9F6] p-6 lg:sticky lg:top-28">
@@ -150,5 +250,6 @@ const amenityList = computed(() => {
         </div>
       </section>
     </template>
+
   </div>
 </template>
