@@ -1,5 +1,6 @@
 const SESSION_COOKIE = 'samlot_checkout'
 const CHECKOUT_CODE = /^SDR-[A-F0-9]{6}$/
+const ORDER_CODE = /^(?:SDR-[A-F0-9]{6}|DNR-[A-F0-9]{32})$/
 const VERIFIER = /^[A-Za-z0-9_-]{43}$/
 
 export default defineEventHandler(async (event) => {
@@ -36,14 +37,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400 })
   }
   if (!creating && !quoting && (
-    !CHECKOUT_CODE.test(code) || !VERIFIER.test(verifier)
+    !(method === 'GET' ? ORDER_CODE : CHECKOUT_CODE).test(code) || !VERIFIER.test(verifier)
     || (method === 'POST' && body?.bookingCode !== code)
   )) {
     throw createError({ statusCode: 404 })
   }
 
   const suffix = action === 'verify' ? 'verify/' : ''
-  const path = quoting ? '/bookings/quote/' : creating ? '/bookings/create/' : `/bookings/${code}/payment/${suffix}`
+  const path = method === 'GET' && code.startsWith('DNR-') ? `/bookings/checkout/${code}/` : quoting ? '/bookings/quote/' : creating ? '/bookings/create/' : `/bookings/${code}/payment/${suffix}`
   const base = (config.apiInternalBase || config.public.apiBase).replace(/\/+$/, '')
   // forward only the checkout verifier and the specific command payload.
   const response = await $fetch.raw<{
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event) => {
   if (creating && response.status === 201) {
     const newCode = data?.booking_code || ''
     const token = response.headers.get('X-Checkout-Session') || ''
-    if (!CHECKOUT_CODE.test(newCode) || !VERIFIER.test(token)) {
+    if (!ORDER_CODE.test(newCode) || !VERIFIER.test(token)) {
       throw createError({ statusCode: 502, statusMessage: 'Checkout session unavailable.' })
     }
     setCookie(event, SESSION_COOKIE, `${newCode}.${token}`, {

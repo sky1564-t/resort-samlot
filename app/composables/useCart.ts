@@ -12,6 +12,8 @@ export interface CartItem {
   checkIn?: string
   checkOut?: string
   nights?: number
+  adults?: number
+  children?: number
   lead_time?: string
 }
 
@@ -152,6 +154,13 @@ export const useCart = () => {
     writeToStorage(items.value)
   }
 
+  // update the stay selection while keeping food and other add-ons.
+  const replaceStays = (stays: CartItem[]) => {
+    initCart()
+    items.value = [...foodAndAddonItems.value, ...stays]
+    writeToStorage(items.value)
+  }
+
   const clearCart = () => {
     items.value = []
     writeToStorage([])
@@ -168,5 +177,6 @@ export const useCart = () => {
     updateQty,
     removeItem,
     clearCart,
+    replaceStays,
   }
 }

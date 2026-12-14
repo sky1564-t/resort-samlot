@@ -1,5 +1,6 @@
 <!-- app/pages/rooms/index.vue -->
 <script setup lang="ts">
+import StayDiningCart from '~/components/StayDiningCart.vue'
 useHead({
   title: 'Stays, Dining & Offers | Samlot Diamond Resort',
 })
@@ -16,5 +17,6 @@ onMounted(() => {
     <RestaurantPage />
     <RoomTest />
     <OffersPage />
+    <StayDiningCart />
   </div>
 </template>

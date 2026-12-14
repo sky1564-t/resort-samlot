@@ -21,7 +21,7 @@ const allLinks = [
   { path: '/gallery', label: 'The Moments' },
   { path: '/rooms', label: 'Rooms & Villas' },
   { path: '/events', label: 'Events' },
-  { path: '/cart', label: 'Food Order Cart' },
+  { path: '/cart', label: 'Order Cart' },
   { path: '/experiences', label: 'Samlot Guide' },
   { path: '/contact', label: 'Location' },
   { path: '/blog', label: 'Blog' },
@@ -172,11 +172,11 @@ onBeforeUnmount(() => {
           </a>
         </div>
 
-        <!-- Food Order Cart Icon -->
+        <!-- Order Cart Icon -->
         <NuxtLink
           to="/cart"
-          aria-label="Food Order Cart"
-          title="Food Order Cart"
+          aria-label="Order Cart"
+          title="Order Cart"
           @click="closeMenu"
           :class="[
             'relative inline-flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-300 hover:scale-105',
@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
 
         <!-- CTA Book & Pay Button -->
         <NuxtLink
-          to="/booking"
+          :to="cartCount ? '/cart' : '/booking'"
           class="hidden lg:inline-flex items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#B89248] via-[#F0D98A] to-[#C5A45A] px-5 py-2.5 xl:px-6 xl:py-3 font-['Inter'] text-xs xl:text-sm font-semibold text-[#49351C] shadow-md transition-all duration-300 hover:scale-105 hover:brightness-105"
         >
           Book &amp; Pay
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
           </NuxtLink>
 
           <NuxtLink
-            to="/booking"
+            :to="cartCount ? '/cart' : '/booking'"
             class="mt-5 rounded-full bg-[#C8A45D] px-8 py-3 font-['Inter'] text-sm font-semibold text-white transition-transform hover:scale-105"
             @click="closeMenu"
           >

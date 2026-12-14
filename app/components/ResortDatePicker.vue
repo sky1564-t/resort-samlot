@@ -29,6 +29,8 @@ const emit = defineEmits<{
 
 const isOpen = ref(false)
 const wrapperRef = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement>()
+const calendarId = useId()
 
 function parseIsoDate(iso?: string): Date | null {
   if (!iso) return null
@@ -188,6 +190,7 @@ const selectDay = (cell: DayCell) => {
   if (cell.disabled) return
   emit('update:modelValue', cell.iso)
   isOpen.value = false
+  triggerRef.value?.focus()
 }
 
 const selectToday = () => {
@@ -245,9 +248,12 @@ const triggerClass = computed(() => {
 <template>
   <div ref="wrapperRef" class="relative select-none">
     <button
+      ref="triggerRef"
       type="button"
       :disabled="disabled"
       :aria-expanded="isOpen"
+      :aria-controls="isOpen ? calendarId : undefined"
+      :aria-label="label ? `${label}: ${modelValue ? formatDisplayDate(modelValue) : placeholder}` : undefined"
       @click="toggleOpen"
       :class="[triggerClass, disabled ? 'opacity-50 cursor-not-allowed' : '']"
     >
@@ -302,15 +308,16 @@ const triggerClass = computed(() => {
 
     <!-- Luxury Resort Calendar Popover -->
     <Transition
-      enter-active-class="transition duration-150 ease-out"
+      enter-active-class="motion-safe:transition motion-safe:duration-150 ease-out"
       enter-from-class="opacity-0 translate-y-1 scale-95"
       enter-to-class="opacity-100 translate-y-0 scale-100"
-      leave-active-class="transition duration-100 ease-in"
+      leave-active-class="motion-safe:transition motion-safe:duration-100 ease-in"
       leave-from-class="opacity-100 translate-y-0 scale-100"
       leave-to-class="opacity-0 translate-y-1 scale-95"
     >
       <div
         v-if="isOpen"
+        :id="calendarId"
         :class="[
           'absolute top-full z-[1060] mt-2.5 w-[296px] sm:w-[320px] rounded-2xl border border-[#D4AF37]/35 bg-[#121f17]/95 p-4 text-white shadow-2xl backdrop-blur-xl',
           align === 'right' ? 'right-0' : 'left-0'
@@ -360,6 +367,8 @@ const triggerClass = computed(() => {
             :key="cell.iso"
             type="button"
             :disabled="cell.disabled"
+            :aria-label="formatDisplayDate(cell.iso)"
+            :aria-pressed="cell.isSelected"
             @click="selectDay(cell)"
             :class="[
               'h-8 w-full rounded-lg font-medium transition flex items-center justify-center',

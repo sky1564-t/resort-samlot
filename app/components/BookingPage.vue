@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
-import type { StayLine, StayQuote } from '~/types/quote'
+import type { StayLine } from '~/types/quote'
 import type { Room } from '~/types/room'
 
 useHead({ title: 'Booking & Payment | Samlot Diamond Resort' })
 
 const route = useRoute()
-const { quoteStay } = useApi()
+const draft = useStayDraft()
+const fromSearch = route.query.stay === 'selected'
 const { stayItems, initCart, removeItem } = useCart()
 const {
   form, rooms, bookingAddOns, toggleAddOn, errors, status, serverError,
@@ -15,10 +16,12 @@ const {
 } = useBooking()
 
 const step = ref(1)
-const lines = ref<StayLine[]>([])
-const quote = ref<StayQuote | null>(null)
-const quoting = ref(false)
-const quoteError = ref('')
+const lines = ref<StayLine[]>(fromSearch ? (draft.value?.lines || []).map(line => ({ ...line })) : [])
+if (fromSearch && draft.value) {
+  form.checkIn = draft.value.check_in ?? ''
+  form.checkOut = draft.value.check_out ?? ''
+  form.addons = [...draft.value.extras]
+}
 const stepHeading = ref<HTMLElement>()
 const cartDatesChanged = ref(false)
 const useCartSelection = route.query.fromCartOrder === '1'
@@ -57,6 +60,7 @@ onMounted(() => {
     cartDatesChanged.value = stayItems.value.some(item => item.checkIn !== form.checkIn || item.checkOut !== form.checkOut)
   }
   untilRoomsReady()
+  if (lines.value.length) void refreshQuote()
 })
 
 // initialize the selection after the room catalog is available.
@@ -69,7 +73,10 @@ const untilRoomsReady = () => {
         if (!room) continue
         if (!selectedLine(room.id)) {
           toggleRoom(room)
-          selectedLine(room.id)!.quantity = item.quantity
+          const line = selectedLine(room.id)!
+          line.quantity = item.quantity
+          line.adults = item.adults ?? line.adults
+          line.children = item.children ?? line.children
         } else {
           selectedLine(room.id)!.quantity += item.quantity
         }
@@ -89,8 +96,10 @@ const selection = computed(() => ({
   lines: lines.value,
   extras: form.addons,
 }))
-const signature = computed(() => JSON.stringify(selection.value))
-watch(signature, () => { quote.value = null; quoteError.value = '' })
+const { quote, quoting, quoteError, refreshQuote } = useLiveStayQuote(selection)
+watch(selection, (value) => {
+  if (fromSearch) draft.value = { ...value, lines: value.lines.map(line => ({ ...line })), extras: [...value.extras] }
+}, { deep: true })
 
 const goToStep = async (next: number) => {
   step.value = next
@@ -100,22 +109,7 @@ const goToStep = async (next: number) => {
 
 const getQuote = async () => {
   if (quoting.value) return
-  quote.value = null
-  quoteError.value = ''
-  const current = signature.value
-  quoting.value = true
-  try {
-    const result = await quoteStay(JSON.parse(current))
-    if (signature.value !== current) return
-    quote.value = result
-    await goToStep(2)
-  } catch (error: any) {
-    if (signature.value !== current) return
-    const details = error?.data?.data
-    quoteError.value = details?.detail || details?.non_field_errors?.[0] || 'Could not confirm availability. Check dates, room quantities and guests, then try again.'
-  } finally {
-    quoting.value = false
-  }
+  if (quote.value || await refreshQuote()) await goToStep(2)
 }
 
 const advance = async () => {
@@ -127,6 +121,7 @@ const advance = async () => {
   } else if (quote.value) {
     await submit(quote.value.quote_token)
     if (status.value === 'sent' || status.value === 'awaiting_payment') {
+      draft.value = null
       if (useCartSelection) {
         const ids = new Set(lines.value.map(line => `stay-${line.accommodation_type}`))
         for (const item of stayItems.value) if (ids.has(String(item.id))) removeItem(item.id)
@@ -144,6 +139,8 @@ const restart = () => {
   quote.value = null
   void goToStep(1)
 }
+
+const currentStep = computed(() => status.value === 'sent' ? 4 : status.value === 'awaiting_payment' ? 3 : step.value)
 
 const khqrImageUrl = computed(() => {
   const payload = activeBooking.value?.khqr_payload
@@ -177,8 +174,16 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
           </h1>
         </div>
 
-        <NuxtLink v-if="useCartSelection" to="/cart" class="self-start text-sm font-medium underline">Back to cart</NuxtLink>
+        <NuxtLink v-if="currentStep === 1" to="/rooms" class="self-start text-sm font-medium underline">Back to accommodations</NuxtLink>
       </header>
+      <ol aria-label="Booking progress" class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <li v-for="(label, index) in ['Select stay', 'Guest details', 'Review & payment', 'Confirmation']"
+          :key="label" :aria-current="currentStep === index + 1 ? 'step' : undefined"
+          class="rounded-xl border px-3 py-2 text-sm"
+          :class="currentStep === index + 1 ? 'border-[#17362D] bg-[#17362D] font-semibold text-white' : 'border-[#17362D]/15 text-[#17362D]'">
+          {{ index + 1 }}. {{ label }}
+        </li>
+      </ol>
 
       <!-- Awaiting Payment -->
       <div
@@ -376,18 +381,8 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
         </button>
       </div>
 
-      <div v-else id="booking-form" class="grid items-start gap-7 pb-24 lg:grid-cols-[minmax(0,1fr)_340px] lg:pb-0">
-        <form class="min-w-0 rounded-3xl border border-[#17362D]/10 bg-white p-5 shadow-sm sm:p-8" @submit.prevent="advance">
-          <nav aria-label="Booking steps" class="mb-6 flex flex-wrap gap-3 border-b border-[#17362D]/10 pb-4 text-sm">
-            <button v-for="(label, index) in ['Your stay', 'Guest details', 'Payment']" :key="label"
-              type="button" :aria-current="step === index + 1 ? 'step' : undefined"
-              :disabled="index + 1 > step"
-              class="rounded-full px-3 py-2 disabled:text-neutral-400"
-              :class="step === index + 1 ? 'bg-[#17362D] text-white' : 'text-[#17362D]'"
-              @click="goToStep(index + 1)">
-              {{ label }}
-            </button>
-          </nav>
+      <div v-else id="booking-form" class="grid items-start gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_360px] lg:pb-0">
+        <form class="min-w-0 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] sm:p-8" @submit.prevent="advance">
           <h2 ref="stepHeading" tabindex="-1" class="mb-5 font-['Cinzel'] text-2xl text-[#17362D] focus:outline-none">
             {{ ['Choose your accommodation', 'Who is staying?', 'Review and reserve'][step - 1] }}
           </h2>
@@ -438,6 +433,10 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
 
           <fieldset v-else class="grid gap-3">
             <legend class="mb-2 text-sm font-medium">Payment method</legend>
+            <div class="flex flex-wrap gap-4 text-sm">
+              <button type="button" class="underline" @click="goToStep(1)">Edit dates or rooms</button>
+              <button type="button" class="underline" @click="goToStep(2)">Edit guest details</button>
+            </div>
             <label v-for="method in paymentMethods" :key="method.value" class="flex cursor-pointer gap-3 rounded-xl border p-4" :class="form.paymentMethod === method.value ? 'border-[#C8A45D] bg-[#FAF4E6]' : 'border-neutral-200'">
               <input v-model="form.paymentMethod" type="radio" name="payment" :value="method.value" class="accent-[#17362D]">
               <span><strong class="block text-[#17362D]">{{ method.label }}</strong><span class="text-sm text-neutral-600">{{ method.sub }}</span></span>
@@ -449,13 +448,13 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
             <button v-if="step > 1" type="button" class="rounded-full px-4 py-3 text-sm text-[#17362D] underline" @click="goToStep(step - 1)">Back</button>
             <button v-if="step === 3 && !quote" type="button" class="rounded-full bg-[#17362D] px-5 py-3 text-sm text-white" @click="goToStep(1)">Review a new quote</button>
             <button v-else type="submit" :disabled="quoting || (step === 1 && (!lines.length || !form.checkIn || !form.checkOut))"
-              class="ml-auto rounded-full bg-[#17362D] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
-              {{ step === 1 ? (quoting ? 'Checking your stay?' : 'Check availability & price') : step === 2 ? 'Continue to payment' : 'Reserve this stay' }}
+              class="ml-auto rounded-full bg-[#17362D] px-9 py-4 text-sm font-semibold tracking-wide text-[#D4AF37] shadow-md motion-safe:transition hover:bg-[#1f473b] disabled:opacity-50">
+              {{ step === 1 ? (quoting ? 'Checking your stay…' : quote ? 'Continue to guest details' : 'Check availability & price') : step === 2 ? 'Continue to payment' : 'Reserve this stay' }}
             </button>
           </div>
         </form>
 
-        <div class="hidden lg:sticky lg:top-28 lg:block">
+        <div class="hidden rounded-[2rem] border border-[#17362D]/10 bg-white p-2 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] lg:sticky lg:top-28 lg:block">
           <RoomsReservationSummary :quote="quote" :dates="dateLabel" />
         </div>
         <details class="fixed inset-x-0 bottom-0 z-40 border-t border-[#17362D]/15 bg-[#FAF9F6] shadow-lg lg:hidden">

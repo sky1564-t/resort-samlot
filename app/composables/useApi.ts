@@ -329,7 +329,7 @@ export const useApi = () => {
     },
 
     getGuestCheckout() {
-      return $fetch('/api/checkout')
+      return $fetch<{ booking_code: string; dining_status?: string | null }>('/api/checkout')
     },
 
     verifyBookingPayment(bookingCode: string) {

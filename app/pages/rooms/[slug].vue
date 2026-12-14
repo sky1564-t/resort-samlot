@@ -1,5 +1,6 @@
 <!-- app/pages/rooms/[slug].vue -->
 <script setup lang="ts">
+import StayDiningCart from '~/components/StayDiningCart.vue'
 import RoomPhotoGallery from '~/components/rooms/RoomPhotoGallery.vue'
 import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { Room } from '~/types/room'
@@ -42,6 +43,39 @@ const checkDates = async () => {
   } catch {
     // the availability state provides the error message.
   }
+}
+
+const { stayItems, addItem, initCart } = useCart()
+const cartRoom = computed(() => stayItems.value.find(item => item.id === `stay-${room.value?.id}`))
+const cartStay = computed(() => stayItems.value[0])
+const datesMatch = computed(() => !cartStay.value
+  || (cartStay.value.checkIn === checkIn.value && cartStay.value.checkOut === checkOut.value))
+const adults = computed(() => cartStay.value?.adults ?? Math.min(2, room.value?.max_adults ?? 1))
+const children = computed(() => cartStay.value?.children ?? 0)
+const guestsFit = computed(() => !!room.value && adults.value <= room.value.max_adults && children.value <= room.value.max_children)
+const canAdd = computed(() => datesMatch.value && guestsFit.value && availabilityStatus.value === 'available'
+  && (cartRoom.value?.quantity ?? 0) < Math.min(availability.value?.remaining_units ?? 0, 20))
+
+onMounted(() => {
+  initCart()
+  if (!checkIn.value) checkIn.value = cartStay.value?.checkIn || ''
+  if (!checkOut.value) checkOut.value = cartStay.value?.checkOut || ''
+})
+
+// add the available room to the existing stay dates and keep the detail page open.
+function addRoom() {
+  if (!canAdd.value || !room.value) return
+  addItem({
+    id: `stay-${room.value.id}`,
+    name: room.value.name,
+    itemType: 'stay',
+    price: Number(room.value.price_per_night),
+    adults: adults.value,
+    children: children.value,
+    checkIn: checkIn.value,
+    checkOut: checkOut.value,
+    nights: (Date.parse(checkOut.value) - Date.parse(checkIn.value)) / 86_400_000,
+  })
 }
 
 const amenityList = computed(() => {
@@ -243,13 +277,19 @@ const amenityList = computed(() => {
                 {{ availability?.available ? `${availability.remaining_units} available for your stay`
                   : availability?.message || (availabilityStatus === 'error' ? 'Availability could not be checked. Try again.' : '') }}
               </p>
-              <NuxtLink :to="{ path: '/booking', query: { room: room.slug, checkIn, checkOut } }"
-                class="mt-4 block rounded-full bg-[#17362D] px-4 py-3 text-center text-sm text-white">Continue to booking</NuxtLink>
+              <p v-if="!datesMatch || !guestsFit" class="mt-3 text-sm">
+                {{ !datesMatch ? 'Use the dates already in your cart or edit your stay.' : 'This room cannot fit your current guest count.' }}
+              </p>
+              <button type="button" :disabled="!canAdd" class="mt-4 w-full rounded-full bg-[#17362D] px-4 py-3 text-sm text-white disabled:opacity-50" @click="addRoom">
+                Add room to cart
+              </button>
+              <p v-if="cartRoom" role="status" class="mt-2 text-sm">{{ cartRoom.quantity }} in your cart</p>
+              <NuxtLink to="/rooms#full-menu" class="mt-3 inline-block text-sm underline">Browse dining</NuxtLink>
             </aside>
           </div>
         </div>
       </section>
     </template>
-
+    <StayDiningCart />
   </div>
 </template>
