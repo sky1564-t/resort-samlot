@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SharedPaymentStatus from './SharedPaymentStatus.vue'
 import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { StayLine } from '~/types/quote'
 import type { Room } from '~/types/room'
@@ -10,7 +11,7 @@ const draft = useStayDraft()
 const fromSearch = route.query.stay === 'selected'
 const { stayItems, initCart, removeItem } = useCart()
 const {
-  form, rooms, bookingAddOns, toggleAddOn, errors, status, serverError,
+  form, rooms, bookingAddOns, toggleAddOn, errors, status, serverError, mustRequote,
   bookingCode, activeBooking, isCheckingPayment, paymentMessage, verifyPaymentNow,
   submitTransferReference, switchPaymentMethod, reset, submit, validateGuest,
 } = useBooking()
@@ -127,9 +128,19 @@ const advance = async () => {
         for (const item of stayItems.value) if (ids.has(String(item.id))) removeItem(item.id)
         pendingOrder.value = null
       }
-    } else if (status.value === 'error') {
+    } else if (status.value === 'error' && mustRequote.value) {
       quote.value = null
     }
+  }
+}
+
+// retry the same submission when the server may already have accepted it.
+async function retryReservation() {
+  if (quote.value) {
+    await advance()
+  } else {
+    status.value = 'idle'
+    await goToStep(1)
   }
 }
 
@@ -185,9 +196,11 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
         </li>
       </ol>
 
+      <SharedPaymentStatus v-if="status === 'awaiting_payment' && activeBooking?.payment_attempt" :receipt="activeBooking" @updated="activeBooking = $event" />
+
       <!-- Awaiting Payment -->
       <div
-        v-if="status === 'awaiting_payment'"
+        v-else-if="status === 'awaiting_payment'"
         class="mx-auto max-w-2xl rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.12)] sm:p-10"
       >
         <div class="text-center">
@@ -367,7 +380,7 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
         class="mx-auto max-w-lg rounded-[2rem] border border-red-200 bg-white p-10 text-center shadow-sm"
       >
         <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D]">
-          Reservation Failed
+          Reservation Could Not Be Confirmed
         </h2>
         <p class="mt-2.5 text-sm text-red-600">
           {{ serverError }}
@@ -375,9 +388,9 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
         <button
           type="button"
           class="mt-6 w-full cursor-pointer rounded-full bg-[#17362D] px-8 py-3.5 text-sm font-semibold text-[#D4AF37] transition hover:bg-[#1f473b] sm:w-auto"
-          @click="restart"
+          @click="retryReservation"
         >
-          Try Again
+          {{ quote ? 'Retry reservation' : 'Review current availability' }}
         </button>
       </div>
 

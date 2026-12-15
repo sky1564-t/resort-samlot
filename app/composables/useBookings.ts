@@ -108,6 +108,7 @@ export const useBooking = () => {
   const errors = reactive<Record<string, string>>({})
   const status = ref<'idle' | 'sending' | 'awaiting_payment' | 'sent' | 'error'>('idle')
   const serverError = ref('')
+  const mustRequote = ref(false)
   const bookingCode = ref('')
   const activeBooking = ref<any>(null)
   const isCheckingPayment = ref(false)
@@ -208,6 +209,7 @@ export const useBooking = () => {
   const submit = async (quoteToken: string) => {
     if (status.value === 'sending' || !validateGuest()) return
     serverError.value = ''
+    mustRequote.value = false
     paymentMessage.value = ''
     status.value = 'sending'
     try {
@@ -233,6 +235,10 @@ export const useBooking = () => {
       }
     } catch (err: any) {
       const details = err?.data?.data
+      const detail = typeof details?.detail === 'string' ? details.detail : ''
+      mustRequote.value = detail.startsWith('This quote expired or is invalid.')
+        || detail.startsWith('The price or menu changed.')
+        || detail.endsWith('Too few rooms remain for this stay.')
       serverError.value =
         details?.detail ||
         details?.check_out?.[0] ||
@@ -284,6 +290,7 @@ export const useBooking = () => {
     errors,
     status,
     serverError,
+    mustRequote,
     bookingCode,
     activeBooking,
     isCheckingPayment,

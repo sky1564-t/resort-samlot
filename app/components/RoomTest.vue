@@ -1,103 +1,137 @@
 <script setup lang="ts">
 import RoomPhotoGallery from '~/components/rooms/RoomPhotoGallery.vue'
+import StayPartyPicker from '~/components/rooms/StayPartyPicker.vue'
 import type { Room } from '~/types/room'
+import type { StayQuote } from '~/types/quote'
 import { roomImageSizes } from '~/utils/roomImageSizes'
+import { addStayDays, resortToday, stayNights } from '~/utils/stayDates'
 
 const route = useRoute()
 const draft = useStayDraft()
 const { stayItems, initCart, replaceStays } = useCart()
 const { getRooms, checkAvailability, getHeroByPage } = useApi()
 const { data: rooms, pending, error, refresh } = await useAsyncData('public-rooms', getRooms, { default: () => [] })
-
 const { data: hero } = await useAsyncData('hero-rooms', () => getHeroByPage('rooms').catch(() => null))
 
-const localDate = (date: Date) => [
-  date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0'),
-].join('-')
-const today = localDate(new Date())
-const tomorrow = new Date()
-tomorrow.setDate(tomorrow.getDate() + 1)
+const today = ref(resortToday())
+const requestedStart = typeof route.query.checkIn === 'string' ? route.query.checkIn : ''
+const requestedEnd = typeof route.query.checkOut === 'string' ? route.query.checkOut : ''
+const start = draft.value?.check_in || requestedStart || today.value
 const search = reactive({
-  start: draft.value?.check_in || (typeof route.query.checkIn === 'string' ? route.query.checkIn : today),
-  end: draft.value?.check_out || (typeof route.query.checkOut === 'string' ? route.query.checkOut : localDate(tomorrow)),
+  start,
+  end: draft.value?.check_out || requestedEnd || addStayDays(start, 1),
   adults: draft.value?.lines[0]?.adults || 2,
   children: draft.value?.lines[0]?.children ?? 0,
   rooms: draft.value?.lines.reduce((total, line) => total + line.quantity, 0) || 1,
 })
-const applied = ref({ ...search })
+type Availability = Awaited<ReturnType<typeof checkAvailability>>
+const applied = ref<typeof search>()
 const quantities = ref<Record<number, number>>({})
-const inventory = ref<Record<number, number | null>>({})
+const inventory = ref<Record<number, Availability | null>>({})
 const searching = ref(false)
 const searchError = ref('')
-const hasResults = ref(false)
 let searchVersion = 0
-const changed = computed(() => JSON.stringify(search) !== JSON.stringify(applied.value))
+const changed = computed(() => !applied.value || JSON.stringify(search) !== JSON.stringify(applied.value))
+const nights = computed(() => stayNights(search.start, search.end))
 const selectedCount = computed(() => Object.values(quantities.value).reduce((sum, value) => sum + value, 0))
-const capacityFits = (room: Room) => room.max_adults >= applied.value.adults && room.max_children >= applied.value.children
+const remaining = (id: number) => inventory.value[id]?.remaining_units ?? 0
+const capacityFits = (room: Room) => room.max_adults >= search.adults && room.max_children >= search.children
+const eligibleRooms = computed(() => rooms.value.filter(capacityFits))
+const totalAvailable = computed(() => eligibleRooms.value.reduce((sum, room) => sum + remaining(room.id), 0))
+const hasAvailabilityFailure = computed(() => eligibleRooms.value.some(room => inventory.value[room.id] === null))
+const hasInventoryReview = computed(() => eligibleRooms.value.some(room => ['unreconciled', 'inventory_review'].includes(inventory.value[room.id]?.inventory_status || '')))
 const selection = computed(() => ({
-  check_in: applied.value.start,
-  check_out: applied.value.end,
+  check_in: search.start,
+  check_out: search.end,
   lines: rooms.value.filter(room => quantities.value[room.id]).map(room => ({
     accommodation_type: room.id, quantity: quantities.value[room.id]!,
-    adults: applied.value.adults, children: applied.value.children,
+    adults: search.adults, children: search.children,
   })),
   extras: [] as string[],
 }))
-const { quote, quoteError, refreshQuote } = useLiveStayQuote(selection)
+const { quote, quoting, quoteError, refreshQuote } = useLiveStayQuote(selection, {
+  enabled: () => !changed.value && !searching.value
+    && selectedCount.value <= search.rooms
+    && selection.value.lines.every(line => line.quantity <= remaining(line.accommodation_type)),
+})
 const money = (amount: string | number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(amount))
 
-// check all accommodation types for the same date range and preserve editable selections.
+// check continuous availability for a snapshot of the dates and guest criteria.
 async function searchStays() {
   const current = ++searchVersion
+  today.value = resortToday()
+  applied.value = undefined
   searchError.value = ''
-  if (!search.start || search.start < today || search.end <= search.start) {
-    searchError.value = 'Choose a check-in date and a later check-out date.'
+  searching.value = false
+  if (!(nights.value >= 1 && nights.value <= 90) || search.start < today.value) {
+    searchError.value = 'Choose a check-in from today in Cambodia and a stay of 1 to 90 nights.'
     return
   }
-  applied.value = { ...search }
+  const criteria = { ...search }
   searching.value = true
-  inventory.value = {}
   const results = await Promise.all(rooms.value.map(async room => {
     try {
-      const result = await checkAvailability(room.id, applied.value.start, applied.value.end)
-      return [room.id, result.remaining_units] as const
+      const result = await checkAvailability(room.id, criteria.start, criteria.end)
+      return [room.id, result] as const
     } catch {
       return [room.id, null] as const
     }
   }))
   if (current !== searchVersion) return
   inventory.value = Object.fromEntries(results)
+  applied.value = criteria
   searching.value = false
-  hasResults.value = true
+  if (selectedCount.value) void refreshQuote()
 }
 
-// save the updated room selection and keep the guest on this page.
-function adjust(room: Room, change: number) {
+// discard outstanding results as soon as a guest edits a criterion.
+watch(search, () => {
+  searchVersion++
+  searching.value = false
+  applied.value = undefined
+  searchError.value = ''
+}, { flush: 'sync' })
+
+// keep checkout after check-in and inside the supported stay length.
+watch(() => search.start, (value) => {
+  const length = stayNights(value, search.end)
+  if (value && !(length >= 1 && length <= 90)) search.end = addStayDays(value, 1)
+})
+
+const canAdd = (room: Room) => !changed.value && !searching.value && capacityFits(room)
+  && (quantities.value[room.id] ?? 0) < remaining(room.id) && selectedCount.value < search.rooms
+
+// only replace the cart stay after the backend accepts every selected unit and guest count.
+async function adjust(room: Room, change: number) {
   const next = (quantities.value[room.id] ?? 0) + change
-  if (next < 0 || (change > 0 && (next > (inventory.value[room.id] ?? 0) || selectedCount.value >= applied.value.rooms))) return
+  if (next < 0 || (change > 0 && !canAdd(room))) return
   quantities.value[room.id] = next
-  if (!changed.value && !searching.value) saveSelection()
+  if (!selectedCount.value) {
+    replaceStays([])
+    draft.value = null
+    return
+  }
+  if (changed.value || searching.value) return
+  const priced = await refreshQuote()
+  if (priced && quote.value?.quote_token === priced.quote_token) saveSelection(priced)
 }
 
-// save dates and guest counts with the rooms for the cart and checkout.
-function saveSelection() {
+// save the backend-priced room lines and leave the dining cart untouched.
+function saveSelection(priced: StayQuote) {
+  if (changed.value || searching.value || quote.value?.quote_token !== priced.quote_token) return
   const { check_in, check_out, lines } = selection.value
-  const nights = (Date.parse(check_out) - Date.parse(check_in)) / 86_400_000
-  replaceStays(lines.map(line => {
-    const selectedRoom = rooms.value.find(candidate => candidate.id === line.accommodation_type)!
-    return {
-      id: `stay-${selectedRoom.id}`,
-      name: selectedRoom.name,
-      itemType: 'stay',
-      price: Number(selectedRoom.price_per_night),
-      quantity: line.quantity,
-      adults: line.adults,
-      children: line.children,
-      checkIn: check_in,
-      checkOut: check_out,
-      nights,
-    }
-  }))
+  replaceStays(priced.lines.map(line => ({
+    id: `stay-${line.accommodation_type}`,
+    name: line.name,
+    itemType: 'stay',
+    price: Number(line.nightly_rate),
+    quantity: line.quantity,
+    adults: line.adults,
+    children: line.children,
+    checkIn: check_in,
+    checkOut: check_out,
+    nights: priced.nights,
+  })))
   draft.value = { ...selection.value, lines: lines.map(line => ({ ...line })) }
 }
 
@@ -108,33 +142,47 @@ const hasUnsavedStay = computed(() => {
       && item.quantity === line.quantity && item.checkIn === check_in && item.checkOut === check_out
       && item.adults === line.adults && item.children === line.children))
 })
+const selectionTooLarge = computed(() => selectedCount.value > search.rooms || selection.value.lines.some(line =>
+  line.quantity > remaining(line.accommodation_type)))
 
 function restoreQuantities() {
   quantities.value = Object.fromEntries(
     stayItems.value.map(item => [Number(String(item.id).replace(/^stay-/, '')), item.quantity]),
   )
-  search.rooms = Math.max(search.rooms, selectedCount.value)
-  applied.value.rooms = Math.max(applied.value.rooms, selectedCount.value)
 }
 
 watch(() => JSON.stringify(stayItems.value.map(item => [item.id, item.quantity])), restoreQuantities)
 
-// restore saved rooms after hydration, then check their availability.
+// restore dates and guests from saved rooms, then check the resort's current inventory.
 onMounted(() => {
   initCart()
   const savedStay = stayItems.value[0]
+  const savedStart = savedStay?.checkIn || search.start
+  search.start = savedStart >= today.value && addStayDays(savedStart, 1) ? savedStart : today.value
+  const savedEnd = savedStay?.checkOut || search.end
+  const length = stayNights(search.start, savedEnd)
+  search.end = length >= 1 && length <= 90 ? savedEnd : addStayDays(search.start, 1)
   if (savedStay) {
-    search.start = savedStay.checkIn || search.start
-    search.end = savedStay.checkOut || search.end
     search.adults = savedStay.adults ?? search.adults
     search.children = savedStay.children ?? search.children
-    search.rooms = stayItems.value.reduce((total, item) => total + item.quantity, 0)
+    search.rooms = Math.min(20, stayItems.value.reduce((total, item) => total + item.quantity, 0))
     restoreQuantities()
   }
   void searchStays()
-  if (selectedCount.value) void refreshQuote()
 })
+onBeforeUnmount(() => { searchVersion++ })
 watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchStays() })
+
+function roomStatus(room: Room) {
+  if (!capacityFits(room)) return 'Exceeds the guest capacity per room'
+  if (searching.value) return 'Checking the full stay...'
+  if (changed.value) return 'Search to check availability'
+  const result = inventory.value[room.id]
+  if (!result) return 'Availability could not be checked'
+  if (result.inventory_status === 'unreconciled' || result.inventory_status === 'inventory_review') return 'Inventory needs staff review'
+  if (remaining(room.id) === 0) return 'No rooms free for the full stay'
+  return `${remaining(room.id)} ${remaining(room.id) === 1 ? 'room' : 'rooms'} available for the full stay`
+}
 </script>
 
 <template>
@@ -150,31 +198,41 @@ watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchSt
         </h2>
 
       </div>
-      <form aria-label="Search accommodations" class="mb-8 grid items-end gap-4 rounded-3xl border border-[#17362D]/15 bg-white p-5 shadow-sm sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.25fr_.55fr_auto]" @submit.prevent="searchStays">
-        <div>
-          <p class="mb-1 text-sm font-medium">Check-in</p>
-          <ResortDatePicker v-model="search.start" label="Check-in" :min-date="today" />
+      <form aria-label="Search accommodations" class="mb-8 rounded-3xl border border-[#17362D]/15 bg-[#FAF9F6] p-4 shadow-sm sm:p-5" @submit.prevent="searchStays">
+        <div class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_auto]">
+          <div>
+            <p class="mb-1 text-sm font-medium text-[#17362D]">Check-in</p>
+            <ResortDatePicker v-model="search.start" label="Check-in" :min-date="today" :reference-date="today" :range-start="search.start" :range-end="search.end" />
+          </div>
+          <div>
+            <p class="mb-1 text-sm font-medium text-[#17362D]">Check-out</p>
+            <ResortDatePicker v-model="search.end" label="Check-out" :disabled="!addStayDays(search.start, 1)" :min-date="addStayDays(search.start, 1)" :max-date="addStayDays(search.start, 90)" :reference-date="today" :range-start="search.start" :range-end="search.end" />
+          </div>
+          <div>
+            <p class="mb-1 text-sm font-medium text-[#17362D]">Guests and rooms</p>
+            <StayPartyPicker v-model:adults="search.adults" v-model:children="search.children" v-model:rooms="search.rooms" />
+          </div>
+          <button type="submit" :disabled="searching || pending" class="inline-flex items-center justify-center gap-2 rounded-full bg-[#17362D] px-6 py-3 text-sm font-semibold text-white motion-safe:transition-colors hover:bg-[#244D40] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
+            {{ searching ? 'Searching?' : 'Search stays' }}
+          </button>
         </div>
-        <div>
-          <p class="mb-1 text-sm font-medium">Check-out</p>
-          <ResortDatePicker v-model="search.end" label="Check-out" :min-date="search.start" />
-        </div>
-        <fieldset class="grid grid-cols-2 gap-2">
-          <legend class="mb-1 text-sm font-medium">Guests per room</legend>
-          <label class="text-xs">Adults<input v-model.number="search.adults" required type="number" min="1" max="50" class="mt-1 w-full rounded-xl border border-neutral-300 p-2"></label>
-          <label class="text-xs">Children<input v-model.number="search.children" required type="number" min="0" max="50" class="mt-1 w-full rounded-xl border border-neutral-300 p-2"></label>
-        </fieldset>
-        <label class="text-sm font-medium">Rooms<input v-model.number="search.rooms" required type="number" min="1" max="20" class="mt-1 w-full rounded-xl border border-neutral-300 p-2"></label>
-        <button type="submit" :disabled="searching" class="rounded-full bg-[#17362D] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
-          {{ searching ? 'Searching…' : 'Search stays' }}
-        </button>
-        <p v-if="searchError" role="alert" class="text-sm text-red-800 sm:col-span-2">{{ searchError }}</p>
+        <p class="mt-3 text-sm text-[#17362D]/80" aria-live="polite">{{ nights >= 1 && nights <= 90 ? `${nights} ${nights === 1 ? 'night' : 'nights'}` : 'Select your stay dates' }} &middot; Cambodia time</p>
+        <p v-if="searchError" role="alert" class="mt-2 text-sm text-red-800">{{ searchError }}</p>
       </form>
 
       <div class="grid gap-8">
         <div aria-live="polite" :aria-busy="searching || pending">
-          <p v-if="changed" role="status" class="mb-4 rounded-xl bg-[#F5EBD4] p-3 text-sm">Search again to apply your changes.</p>
-          <p v-if="hasResults && !searching && rooms.length && rooms.every(room => !capacityFits(room) || !inventory[room.id])" class="mb-4 rounded-xl bg-white p-4 text-sm">No rooms could be confirmed for this search. Try different dates or fewer guests per room.</p>
+          <div v-if="!searching && !pending && !error && rooms.length" class="mb-5 text-sm text-[#17362D]">
+            <p v-if="changed && !searchError">Search stays to check your updated dates and guests.</p>
+            <template v-else-if="!changed">
+              <p v-if="!eligibleRooms.length">No accommodation fits this guest count per room. Adjust guests per room or increase your room count and distribute your party.</p>
+              <p v-else-if="totalAvailable">{{ totalAvailable }} {{ totalAvailable === 1 ? 'room' : 'rooms' }} confirmed free for the full stay<span v-if="totalAvailable < search.rooms">. You requested {{ search.rooms }}.</span><span v-else>.</span></p>
+              <p v-else-if="!hasInventoryReview && !hasAvailabilityFailure">No rooms are free for the full stay. Try different dates.</p>
+              <p v-if="hasInventoryReview" class="mt-1">Some accommodation inventory needs staff review before it can be booked.</p>
+              <p v-if="hasAvailabilityFailure" class="mt-1">Some availability checks failed. <button type="button" class="underline" @click="searchStays">Try again</button></p>
+            </template>
+          </div>
           <div v-if="error" role="alert" class="rounded-2xl bg-white p-5">
             Rooms could not be loaded. <button type="button" class="underline" @click="refresh()">Try again</button>
           </div>
@@ -185,8 +243,8 @@ watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchSt
               <RoomPhotoGallery :room="room" :sizes="roomImageSizes" />
               <div class="flex flex-1 flex-col p-6">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 class="font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: applied.start, checkOut: applied.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
-                  <p class="text-sm"><strong>{{ money(room.price_per_night) }}</strong> / night</p>
+                  <h2 class="font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
+                  <p class="text-sm"><strong>{{ money((!changed && inventory[room.id]?.nightly_rate) || room.price_per_night) }}</strong> / night<span v-if="changed || !inventory[room.id]?.nightly_rate" class="block text-xs text-neutral-600">Listed rate</span></p>
                 </div>
                 <p class="mt-2 text-sm text-neutral-700">{{ room.max_adults }} adults · {{ room.max_children }} children<span v-if="room.bed_type"> · {{ room.bed_type }}</span></p>
                 <details v-if="room.amenities?.length" class="mt-3 text-sm">
@@ -194,13 +252,13 @@ watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchSt
                   <ul class="mt-2 list-disc space-y-1 pl-5 text-neutral-700"><li v-for="amenity in room.amenities" :key="amenity">{{ amenity }}</li></ul>
                 </details>
                 <div class="mt-auto pt-4">
-                  <p class="text-sm" :class="inventory[room.id] === 0 ? 'text-amber-900' : ''">{{ searching ? 'Checking availability…' : !capacityFits(room) ? 'Guest count exceeds room capacity' : inventory[room.id] == null ? 'Availability unconfirmed' : inventory[room.id] === 0 ? 'Unavailable for these dates' : `${inventory[room.id]} available for these dates` }}</p>
+                  <p class="text-sm" :class="!changed && !remaining(room.id) ? 'text-amber-900' : 'text-[#17362D]'">{{ roomStatus(room) }}</p>
                   <div class="mt-3 flex items-center justify-between gap-3 border-t border-[#17362D]/10 pt-3">
-                    <span class="text-sm font-medium">{{ quantities[room.id] ? 'In your cart' : 'Add room' }}</span>
+                    <span class="text-sm font-medium">{{ quantities[room.id] ? 'Rooms selected' : 'Add room' }}</span>
                     <div class="flex items-center gap-3">
                       <button type="button" :aria-label="`Remove one ${room.name} room`" :disabled="!quantities[room.id]" class="size-10 rounded-full border border-[#17362D]/30 disabled:opacity-40" @click="adjust(room, -1)">−</button>
                       <output class="min-w-4 text-center">{{ quantities[room.id] ?? 0 }}</output>
-                      <button type="button" :aria-label="`Add one ${room.name} room`" :disabled="changed || searching || !capacityFits(room) || (quantities[room.id] ?? 0) >= (inventory[room.id] ?? 0) || selectedCount >= applied.rooms" class="size-10 rounded-full bg-[#17362D] text-white disabled:opacity-40" @click="adjust(room, 1)">+</button>
+                      <button type="button" :aria-label="`Add one ${room.name} room`" :disabled="!canAdd(room)" class="size-10 rounded-full bg-[#17362D] text-white disabled:opacity-40" @click="adjust(room, 1)">+</button>
                     </div>
                   </div>
                 </div>
@@ -208,11 +266,13 @@ watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchSt
             </article>
           </div>
         </div>
-        <div v-if="selectedCount && changed && !searching" class="text-sm">Search again to check your revised dates and guests.</div>
-        <div v-if="selectedCount && !changed">
-          <p v-if="quoteError" role="status" class="text-sm">{{ quoteError }}</p>
-          <button v-if="quoteError" type="button" class="underline" @click="refreshQuote()">Retry quote</button>
-          <button v-if="hasUnsavedStay" type="button" :disabled="!quote || searching" class="rounded-full bg-[#17362D] px-5 py-3 text-white disabled:opacity-50" @click="saveSelection">Update rooms in cart</button>
+        <div v-if="selectedCount && !changed" class="rounded-2xl bg-[#FAF9F6] p-4 text-sm text-[#17362D]">
+          <p>{{ selectedCount }} of {{ search.rooms }} rooms selected &middot; {{ selectedCount * (search.adults + search.children) }} guests in selected rooms</p>
+          <p v-if="selectionTooLarge" role="status">Reduce or remove unavailable room selections to update your cart.</p>
+          <p v-else-if="quoting" role="status">Checking current prices and inventory&hellip;</p>
+          <p v-else-if="quoteError" role="alert">{{ quoteError }} <button type="button" class="underline" @click="refreshQuote()">Retry quote</button></p>
+          <p v-else-if="quote" class="mt-1 font-semibold">Stay total {{ money(quote.total) }} for {{ quote.nights }} {{ quote.nights === 1 ? 'night' : 'nights' }}</p>
+          <button v-if="hasUnsavedStay && quote && !selectionTooLarge" type="button" class="mt-3 rounded-full bg-[#17362D] px-5 py-2 text-white" @click="saveSelection(quote)">Update rooms in cart</button>
         </div>
       </div>
     </div>

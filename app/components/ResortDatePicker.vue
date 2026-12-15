@@ -7,6 +7,9 @@ const props = withDefaults(
     placeholder?: string
     minDate?: string
     maxDate?: string
+    referenceDate?: string
+    rangeStart?: string
+    rangeEnd?: string
     variant?: 'pill' | 'glass' | 'admin'
     align?: 'left' | 'right'
     disabled?: boolean
@@ -31,6 +34,8 @@ const isOpen = ref(false)
 const wrapperRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLButtonElement>()
 const calendarId = useId()
+const calendarRef = ref<HTMLElement>()
+const focusedDay = ref('')
 
 function parseIsoDate(iso?: string): Date | null {
   if (!iso) return null
@@ -132,7 +137,7 @@ const daysGrid = computed<DayCell[]>(() => {
   const totalDays = new Date(year, month + 1, 0).getDate()
   const prevMonthDays = new Date(year, month, 0).getDate()
 
-  const todayIso = formatIsoDate(new Date())
+  const todayIso = props.referenceDate || formatIsoDate(new Date())
   const minIso = props.minDate || ''
   const maxIso = props.maxDate || ''
   const cells: DayCell[] = []
@@ -181,33 +186,69 @@ const daysGrid = computed<DayCell[]>(() => {
   return cells
 })
 
+// focus one enabled date when opening and let the arrow keys move between dates.
+async function focusDate(iso: string) {
+  focusedDay.value = iso
+  await nextTick()
+  calendarRef.value?.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)?.focus()
+}
+
 const toggleOpen = () => {
   if (props.disabled) return
   isOpen.value = !isOpen.value
+  if (isOpen.value) {
+    const day = daysGrid.value.find(cell => cell.isSelected && !cell.disabled)
+      || daysGrid.value.find(cell => cell.inMonth && !cell.disabled)
+    if (day) void focusDate(day.iso)
+  }
+}
+
+const tabbableDay = computed(() =>
+  daysGrid.value.find(cell => cell.iso === focusedDay.value && !cell.disabled)?.iso
+  || daysGrid.value.find(cell => !cell.disabled)?.iso,
+)
+
+function moveDay(event: KeyboardEvent, iso: string) {
+  const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
+  if (!offset) return
+  event.preventDefault()
+  const date = parseIsoDate(iso)
+  if (!date) return
+  date.setDate(date.getDate() + offset)
+  const next = formatIsoDate(date)
+  if ((props.minDate && next < props.minDate) || (props.maxDate && next > props.maxDate)) return
+  viewYear.value = date.getFullYear()
+  viewMonth.value = date.getMonth()
+  void focusDate(next)
+}
+
+function closeCalendar() {
+  isOpen.value = false
+  triggerRef.value?.focus()
 }
 
 const selectDay = (cell: DayCell) => {
   if (cell.disabled) return
   emit('update:modelValue', cell.iso)
-  isOpen.value = false
-  triggerRef.value?.focus()
+  closeCalendar()
 }
 
 const selectToday = () => {
   const now = new Date()
-  const todayIso = formatIsoDate(now)
+  const todayIso = props.referenceDate || formatIsoDate(now)
   const minIso = props.minDate || ''
   const targetIso = minIso && todayIso < minIso ? minIso : todayIso
+  if (props.maxDate && targetIso > props.maxDate) return
   const targetDate = parseIsoDate(targetIso) || now
   viewYear.value = targetDate.getFullYear()
   viewMonth.value = targetDate.getMonth()
   emit('update:modelValue', targetIso)
-  isOpen.value = false
+  closeCalendar()
 }
 
 const clearDate = () => {
   emit('update:modelValue', '')
-  isOpen.value = false
+  closeCalendar()
 }
 
 const handleClickOutside = (event: MouseEvent) => {
@@ -218,7 +259,7 @@ const handleClickOutside = (event: MouseEvent) => {
 
 const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && isOpen.value) {
-    isOpen.value = false
+    closeCalendar()
   }
 }
 
@@ -318,14 +359,17 @@ const triggerClass = computed(() => {
       <div
         v-if="isOpen"
         :id="calendarId"
+        ref="calendarRef"
+        role="group"
+        :aria-label="label ? `${label} calendar` : 'Calendar'"
         :class="[
-          'absolute top-full z-[1060] mt-2.5 w-[296px] sm:w-[320px] rounded-2xl border border-[#D4AF37]/35 bg-[#121f17]/95 p-4 text-white shadow-2xl backdrop-blur-xl',
+          'absolute top-full z-[1060] mt-2.5 w-[min(296px,calc(100vw-2.5rem))] sm:w-80 rounded-2xl border border-[#D4AF37]/35 bg-[#121f17]/95 p-4 text-white shadow-2xl backdrop-blur-xl',
           align === 'right' ? 'right-0' : 'left-0'
         ]"
       >
         <!-- Header -->
         <div class="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
-          <span class="font-serif text-sm font-bold tracking-wide text-[#D4AF37]">
+          <span aria-live="polite" class="font-serif text-sm font-bold tracking-wide text-[#D4AF37]">
             {{ monthHeading }}
           </span>
 
@@ -355,7 +399,7 @@ const triggerClass = computed(() => {
 
         <!-- Weekdays -->
         <div class="mb-1 grid grid-cols-7 text-center text-[11px] font-semibold tracking-wider text-white/50">
-          <div v-for="(wd, idx) in weekdays" :key="`${wd}-${idx}`" class="py-1">
+          <div aria-hidden="true" v-for="(wd, idx) in weekdays" :key="`${wd}-${idx}`" class="py-1">
             {{ wd }}
           </div>
         </div>
@@ -369,13 +413,18 @@ const triggerClass = computed(() => {
             :disabled="cell.disabled"
             :aria-label="formatDisplayDate(cell.iso)"
             :aria-pressed="cell.isSelected"
+            :data-day="cell.iso"
+            :tabindex="cell.iso === tabbableDay ? 0 : -1"
+            @keydown="moveDay($event, cell.iso)"
             @click="selectDay(cell)"
             :class="[
               'h-8 w-full rounded-lg font-medium transition flex items-center justify-center',
               cell.disabled ? 'text-white/20 cursor-not-allowed' : 'cursor-pointer',
               cell.isSelected
                 ? 'bg-[#D4AF37] text-black font-bold shadow-sm'
-                : cell.isToday
+                : rangeStart && rangeEnd && cell.iso >= rangeStart && cell.iso <= rangeEnd
+                  ? 'bg-[#D4AF37]/25 text-white'
+                  : cell.isToday
                   ? 'border border-[#D4AF37]/80 text-[#D4AF37]'
                   : cell.inMonth
                     ? 'text-white hover:bg-white/10'
@@ -400,7 +449,7 @@ const triggerClass = computed(() => {
             @click="selectToday"
             class="text-[#D4AF37] hover:underline transition cursor-pointer"
           >
-            Today
+            {{ minDate && minDate > (referenceDate || formatIsoDate(new Date())) ? 'Earliest date' : 'Today' }}
           </button>
         </div>
       </div>

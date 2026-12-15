@@ -1,6 +1,7 @@
+import type { DiningStatus, StaffDiningOrder } from '~/types/dining'
 // app/composables/useApi.ts
 import type { BookingPayload } from '~/types/booking'
-import type { StayQuote, StaySelection } from '~/types/quote'
+import type { CheckoutConfirmation, StayQuote, StaySelection } from '~/types/quote'
 import type { Room } from '~/types/room'
 import type { AsyncData, NuxtError, UseFetchOptions } from 'nuxt/app'
 import type { FarmFeature } from '~/types/farm'
@@ -45,6 +46,7 @@ function unwrapList<T>(data: ListOrPaginated<T> | null | undefined): T[] {
 }
 
 export const useApi = () => {
+  let checkoutRetry: { quote: string; key: string } | undefined
   const config = useRuntimeConfig()
   const route = useRoute()
   const accessToken = useCookie<string | null>('access_token')
@@ -290,7 +292,13 @@ export const useApi = () => {
     },
 
     checkAvailability(roomId: number, checkIn: string, checkOut: string) {
-      return client<{ available: boolean; remaining_units: number; message: string }>('/bookings/availability/', {
+      return client<{
+        available: boolean
+        remaining_units: number
+        message: string
+        inventory_status?: 'available' | 'unavailable' | 'inactive' | 'unreconciled' | 'inventory_review'
+        nightly_rate?: string | null
+      }>('/bookings/availability/', {
         method: 'GET',
         query: {
           accommodation_type: roomId,
@@ -312,6 +320,30 @@ export const useApi = () => {
       })
     },
 
+    verifySharedPayment(bookingCode: string) {
+      return $fetch<CheckoutConfirmation>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'shared-payment-verify', bookingCode },
+      })
+    },
+
+    getStaffSettlement<T>(query: { page: number; reference?: string }) {
+      return client<T>('/payments/checkout-settlement/', { query })
+    },
+
+    reconcileStaffPayment(body: Record<string, string>) {
+      return client('/payments/checkout-settlement/', { method: 'POST', body })
+    },
+
+    getMealSlots(date: string, food: NonNullable<StaySelection['food']>) {
+      return $fetch<{ enabled: boolean; times: string[]; room_service: boolean }>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'meal-slots', payload: { date, food } },
+      })
+    },
+
     quoteStay(payload: StaySelection) {
       return $fetch<StayQuote>('/api/checkout', {
         method: 'POST',
@@ -321,15 +353,19 @@ export const useApi = () => {
     },
 
     createGuestBooking(payload: { quote_token: string; first_name: string; last_name: string; phone: string; email: string; notes: string; payment_method: string }) {
-      return $fetch<{ booking_code: string }>('/api/checkout', {
+      // keep the retry key in memory so retries of this quote recover the same checkout.
+      if (checkoutRetry?.quote !== payload.quote_token) {
+        checkoutRetry = { quote: payload.quote_token, key: crypto.randomUUID() }
+      }
+      return $fetch<CheckoutConfirmation>('/api/checkout', {
         method: 'POST',
-        headers: { 'X-Checkout-Request': '1' },
+        headers: { 'X-Checkout-Request': '1', 'Idempotency-Key': checkoutRetry.key },
         body: { action: 'create', payload },
       })
     },
 
     getGuestCheckout() {
-      return $fetch<{ booking_code: string; dining_status?: string | null }>('/api/checkout')
+      return $fetch<CheckoutConfirmation>('/api/checkout')
     },
 
     verifyBookingPayment(bookingCode: string) {
@@ -371,6 +407,14 @@ export const useApi = () => {
     },
 
     /* Restaurant */
+    getDiningOrders(query: Record<string, string | number>) {
+      return client<PaginatedResponse<StaffDiningOrder> & { counts: Record<DiningStatus, number>; can_update: boolean }>('/bookings/dining-orders/', { query })
+    },
+
+    updateDiningStatus(reference: string, status: DiningStatus) {
+      return client(`/bookings/checkout/${encodeURIComponent(reference)}/dining-status/`, { method: 'POST', body: { status } })
+    },
+
     async getRestaurantItems(category?: string) {
       const query: Record<string, string> = {}
       if (category && category.toLowerCase() !== 'all') query.category = category

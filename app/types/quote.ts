@@ -5,16 +5,24 @@ export interface StayLine {
   children: number
 }
 
+export interface MealSchedule {
+  method: 'dine_in' | 'room_service'
+  date: string
+  time: string
+}
+
 export interface StaySelection {
   check_in: string | null
   check_out: string | null
   lines: StayLine[]
   extras: string[]
   food?: Array<{ item: number; quantity: number }>
+  meal?: MealSchedule
 }
 
 export interface StayQuote {
   quote_token: string
+  payment_methods?: string[]
   check_in: string | null
   check_out: string | null
   nights: number
@@ -22,7 +30,19 @@ export interface StayQuote {
   extras: Array<{ id: string; name: string; subtotal: string }>
   accommodation_subtotal?: string
   dining_subtotal?: string
-  food?: Array<{ name: string; quantity: number; subtotal: string }>
+  food?: Array<{ item?: number; name: string; quantity: number; subtotal: string }>
   total: string
   currency: string
+}
+
+export interface CheckoutConfirmation {
+  booking_code: string
+  total_amount: string
+  accommodation_subtotal?: string
+  dining_subtotal?: string
+  dining_status?: 'received' | 'preparing' | 'ready' | 'completed' | null
+  meal?: MealSchedule | null
+  settlement_status?: string
+  payment_attempt?: { method: string; status: string; expires_at: string; qr_payload: string } | null
+  status?: string
 }

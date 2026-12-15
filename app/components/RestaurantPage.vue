@@ -30,6 +30,7 @@ interface RestaurantItem {
   lead_time?: string
   order_info?: string
   availability?: 'Available' | 'Seasonal' | string
+  is_orderable?: boolean
 }
 
 const config = useRuntimeConfig()
@@ -102,6 +103,7 @@ const buildCartPayload = (item: RestaurantItem) => {
 const setItemQuantity = (item: RestaurantItem, nextQty: number) => {
   const quantity = Math.min(99, Math.floor(Number(nextQty) || 0))
   const current = getItemQty(item.id)
+  if (quantity > current && item.is_orderable !== true) return
   if (quantity <= 0) removeItem(item.id)
   else if (!current) addItem({ ...buildCartPayload(item), quantity })
   else updateQty(item.id, quantity - current)
@@ -184,7 +186,7 @@ const { data: items, pending } = await useAsyncData<RestaurantItem[]>(
           min_order: Math.max(1, Number(item.min_order) || 1),
           lead_time: item.lead_time || item.leadTime || '',
           order_info: item.order_info || '',
-          availability: item.availability || item.status || 'Available',
+          availability: item.availability,
         }))
     } catch {
       return []
@@ -411,7 +413,7 @@ onBeforeUnmount(() => {
 <div class="flex items-center gap-2 shrink-0">
   <!-- Quantity Number Stepper (shows once added to cart) -->
   <div
-    v-if="getItemQty(item.id) > 0"
+    v-if="getItemQty(item.id) > 0 && item.is_orderable === true"
     class="flex items-center rounded-full border border-[#17362D]/20 bg-[#FAF9F6] p-0.5"
   >
     <button
@@ -446,7 +448,7 @@ onBeforeUnmount(() => {
 
               <!-- Quick Add Button (when qty is 0) -->
               <button
-                v-else
+                v-else-if="item.is_orderable === true"
                 type="button"
                 :aria-label="`Add ${item.name} to cart`"
                 @click="handleAddToCart(item)"
@@ -459,6 +461,7 @@ onBeforeUnmount(() => {
               >
                 {{ addedId === item.id ? '✓' : '+' }}
               </button>
+              <span v-else class="text-xs font-medium text-neutral-600">Unavailable online</span>
 
               </div>
             </div>
