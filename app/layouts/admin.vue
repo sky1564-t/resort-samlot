@@ -34,14 +34,28 @@ interface NavGroup {
 }
 
 const navGroups: NavGroup[] = [
+  { label: 'Overview', items: [{ name: 'Dashboard', to: '/admin' }] },
   {
-    label: 'Operations',
+    label: 'Accommodation',
     items: [
-      { name: 'Dashboard', to: '/admin' },
       { name: 'Bookings', to: '/admin/bookings' },
       { name: 'Rooms & Villas', to: '/admin/rooms' },
       { name: 'Guests', to: '/admin/guests' },
+    ],
+  },
+  {
+    label: 'Restaurant',
+    items: [
+      { name: 'Kitchen Orders', to: '/admin/kitchen' },
+      { name: 'Restaurant Menu', to: '/admin/restaurant' },
+    ],
+  },
+  {
+    label: 'Finance',
+    items: [
       { name: 'Payments', to: '/admin/payments' },
+      { name: 'Checkout reconciliation', to: '/admin/settlement' },
+      { name: 'Reports', to: '/admin/reports' },
     ],
   },
   {
@@ -55,7 +69,6 @@ const navGroups: NavGroup[] = [
           { name: 'Overview & Analytics', to: '/admin/cms' },
           { name: 'Experiences', to: '/admin/experiences' },
           { name: 'The Resort Farm', to: '/admin/farm' },
-          { name: 'Restaurant Menu', to: '/admin/restaurant' },
           { name: 'Our Food Gallery', to: '/admin/ourfood' },
           { name: 'Special Offers', to: '/admin/offers' },
           { name: 'Events', to: '/admin/events' },
@@ -69,7 +82,6 @@ const navGroups: NavGroup[] = [
   {
     label: 'System',
     items: [
-      { name: 'Reports', to: '/admin/reports' },
       { name: 'Notifications', to: '/admin/notifications' },
       { name: 'Audit Logs', to: '/admin/audits' },
       { name: 'Accounts & Staff', to: '/admin/accounts' },
