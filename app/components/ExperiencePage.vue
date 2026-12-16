@@ -246,59 +246,27 @@ const getOrdinalLabel = (index: number): string => {
       </div>
     </section>
 
-    <!-- Editorial Split CTA Section -->
-    <section class="relative overflow-hidden border-t border-white/15 bg-[#10252B] py-20 sm:py-28">
-      <img
-        src="/picture/31.jpg"
-        alt="Samlot Adventure"
-        class="absolute inset-0 h-full w-full object-cover opacity-25"
-      >
-      <div class="absolute inset-0 bg-gradient-to-r from-[#0B1B20] via-[#0B1B20]/85 to-transparent" />
-
-      <div class="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-6 lg:grid-cols-12">
-        <div class="space-y-5 lg:col-span-6">
-          <p class="text-xs font-semibold uppercase tracking-[3.5px] text-[#D4AF37]">
-            Plan Your Escape
-          </p>
-          <h2 class="font-['Cinzel'] text-3xl font-bold uppercase leading-tight text-white sm:text-5xl">
-            Ready For Your Samlot Escape?
+    <section aria-labelledby="experience-booking-title" class="border-t border-white/10 bg-[#142F27] px-4 py-10 sm:px-6 sm:py-16 lg:py-20">
+      <div class="mx-auto grid max-w-6xl items-center gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14">
+        <div class="min-w-0 space-y-4 text-white">
+          <h2 id="experience-booking-title" class="max-w-lg font-['Cinzel'] text-3xl font-semibold leading-tight sm:text-4xl lg:text-5xl">
+            Plan your stay in Samlot
           </h2>
-          <p class="max-w-xl text-sm leading-relaxed text-white/85 sm:text-base">
-            Plan your escape to Samlot and enjoy nature, food, relaxation and unforgettable experiences.
+          <p class="max-w-sm text-sm leading-relaxed text-white/80 sm:text-base">
+            Browse rooms and villas or choose your dates to book a stay.
           </p>
-
-          <div class="pt-3">
-            <NuxtLink
-              to="/booking"
-              class="inline-flex items-center gap-3 border border-[#D4AF37] bg-[#17362D] px-8 py-4 text-xs font-semibold uppercase tracking-[2.5px] text-white transition hover:bg-[#D4AF37] hover:text-[#0B1B20]"
-            >
-              <span>Book Your Stay</span>
-              <span>→</span>
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-sm font-semibold">
+            <NuxtLink to="/booking" class="inline-flex min-h-11 items-center justify-between gap-4 rounded-md bg-[#E4C77C] px-4 py-2 text-[#142F27] hover:bg-[#EED699]">
+              Book your stay <span aria-hidden="true">&rarr;</span>
+            </NuxtLink>
+            <NuxtLink to="/rooms" class="inline-flex min-h-11 items-center underline decoration-white/40 underline-offset-4 hover:decoration-white">
+              Browse rooms
             </NuxtLink>
           </div>
         </div>
-
-        <!-- Secondary Thumbnail Preview Cards -->
-        <div class="grid grid-cols-2 gap-4 lg:col-span-6">
-          <div
-            v-for="thumb in experiences.slice(0, 2)"
-            :key="thumb.title"
-            class="relative aspect-[4/3] overflow-hidden border border-white/15 bg-[#0B1B20]"
-          >
-            <ResponsiveImage
-              :src="thumb.image"
-              :variants="thumb.image_variants"
-              sizes="160px"
-              :alt="thumb.title"
-              class="h-full w-full object-cover"
-            />
-            <div class="absolute inset-0 flex items-end bg-black/30 p-4">
-              <span class="font-['Cinzel'] text-sm font-semibold text-white">
-                {{ thumb.title }}
-              </span>
-            </div>
-          </div>
-        </div>
+        <ResponsiveImage src="/picture/31.jpg" alt="Mountain scenery at Samlot Diamond Resort"
+          sizes="(min-width: 1024px) 52vw, 95vw" loading="lazy"
+          class="aspect-[16/9] w-full rounded-lg border border-white/10 object-cover lg:aspect-[5/3]" />
       </div>
     </section>
   </div>

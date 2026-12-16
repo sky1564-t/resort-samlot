@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import StayPartyPicker from '~/components/rooms/StayPartyPicker.vue'
+import { addStayDays, resortToday, stayNights } from '~/utils/stayDates'
 import SharedPaymentStatus from './SharedPaymentStatus.vue'
 import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
-import type { StayLine } from '~/types/quote'
+import type { CheckoutConfirmation, StayLine } from '~/types/quote'
 import type { Room } from '~/types/room'
 
 useHead({ title: 'Booking & Payment | Samlot Diamond Resort' })
@@ -9,9 +11,23 @@ useHead({ title: 'Booking & Payment | Samlot Diamond Resort' })
 const route = useRoute()
 const draft = useStayDraft()
 const fromSearch = route.query.stay === 'selected'
-const { stayItems, initCart, removeItem } = useCart()
+const { stayItems, foodAndAddonItems, initCart, removeItem } = useCart()
+const { checkAvailability } = useApi()
+const settings = useWebsiteSettings()
+const mobile = ref(false)
+const mobileSummary = ref<HTMLDetailsElement>()
+const diningCount = computed(() => foodAndAddonItems.value.filter(item => item.itemType === 'food')
+  .reduce((total, item) => total + item.quantity, 0))
+type Availability = Awaited<ReturnType<typeof checkAvailability>>
+const availability = shallowRef<Record<number, Availability | null>>({})
+const checkingRooms = ref(false)
+const availabilityRetry = ref(0)
+const hasAvailabilityError = computed(() => Object.values(availability.value).includes(null))
+const today = resortToday()
+const nights = computed(() => stayNights(form.checkIn, form.checkOut))
+
 const {
-  form, rooms, bookingAddOns, toggleAddOn, errors, status, serverError, mustRequote,
+  form, rooms, roomsLoading, roomsError, reloadRooms, bookingAddOns, toggleAddOn, errors, status, serverError, mustRequote,
   bookingCode, activeBooking, isCheckingPayment, paymentMessage, verifyPaymentNow,
   submitTransferReference, switchPaymentMethod, reset, submit, validateGuest,
 } = useBooking()
@@ -30,7 +46,23 @@ const pendingOrder = useState<{ firstName?: string; lastName?: string; phone?: s
 const numChildren = Number(route.query.children || 0)
 if (Number.isInteger(numChildren) && numChildren >= 0) form.children = numChildren
 
-const dateLabel = computed(() => [form.checkIn, form.checkOut].filter(Boolean).join(' ? '))
+const dateLabel = computed(() => [form.checkIn, form.checkOut].filter(Boolean).join(' to '))
+// only request availability for the dates currently shown in the mobile room list.
+watch([mobile, () => form.checkIn, () => form.checkOut, rooms, availabilityRetry], async ([enabled, start, end, catalog], _, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  availability.value = {}
+  checkingRooms.value = enabled && start >= today && stayNights(start, end) > 0 && catalog.length > 0
+  if (!checkingRooms.value) return
+  const results = await Promise.all(catalog.map(async room => {
+    try { return [room.id, await checkAvailability(room.id, start, end)] as const }
+    catch { return [room.id, null] as const }
+  }))
+  if (!current) return
+  availability.value = Object.fromEntries(results)
+  checkingRooms.value = false
+}, { flush: 'sync' })
+
 const selectedLine = (id: number) => lines.value.find(line => line.accommodation_type === id)
 
 const toggleRoom = (room: Room) => {
@@ -46,7 +78,14 @@ const toggleRoom = (room: Room) => {
   })
 }
 
+let mobileQuery: MediaQueryList | undefined
+function syncMobile() {
+  mobile.value = mobileQuery?.matches ?? false
+}
 onMounted(() => {
+  mobileQuery = window.matchMedia('(max-width: 1023px)')
+  syncMobile()
+  mobileQuery.addEventListener('change', syncMobile)
   initCart()
   clearLegacyCheckoutStorage()
   if (useCartSelection) {
@@ -63,6 +102,8 @@ onMounted(() => {
   untilRoomsReady()
   if (lines.value.length) void refreshQuote()
 })
+
+onBeforeUnmount(() => mobileQuery?.removeEventListener('change', syncMobile))
 
 // initialize the selection after the room catalog is available.
 const untilRoomsReady = () => {
@@ -104,6 +145,7 @@ watch(selection, (value) => {
 
 const goToStep = async (next: number) => {
   step.value = next
+  if (mobileSummary.value) mobileSummary.value.open = false
   await nextTick()
   stepHeading.value?.focus()
 }
@@ -163,45 +205,64 @@ const paymentMethods = [
   { value: 'bank_transfer', label: 'Bank transfer', sub: 'Submit a transfer reference' },
   { value: 'pay_at_resort', label: 'Pay at resort', sub: 'Settle at the resort' },
 ] as const
-const inputClass = 'mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[#17362D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#17362D]'
+const quotedMethods = computed(() => paymentMethods.filter(
+  method => method.value === 'pay_at_resort' || quote.value?.payment_methods?.includes(method.value),
+))
+watch(quotedMethods, methods => {
+  if (quote.value && !methods.some(method => method.value === form.paymentMethod)) form.paymentMethod = 'pay_at_resort'
+})
+
+function updateSharedPayment(receipt: CheckoutConfirmation) {
+  activeBooking.value = receipt
+  if (receipt.settlement_status === 'paid') status.value = 'sent'
+}
+
+const inputClass = 'mt-1 min-h-11 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-base text-[#17362D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#17362D]'
 const labelClass = 'block text-sm font-medium text-[#17362D]'
+const canContinue = computed(() => !quoting.value && (step.value !== 1 || (
+  lines.value.length > 0 && form.checkIn >= today && nights.value > 0
+)))
+const mobileAction = computed(() => step.value === 1
+  ? quoting.value ? 'Checking dates...' : 'Continue'
+  : step.value === 2 ? 'Continue' : quote.value ? 'Reserve stay' : 'Review dates')
 const money = (amount: string | number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(amount))
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F7F5F0] pt-28 pb-24 md:pt-32 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+  <div class="min-h-screen bg-[#F7F5F0] pt-20 pb-6 lg:pt-32 lg:pb-24 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
+    <div class="mx-auto max-w-6xl px-3 sm:px-4 sm:px-6 lg:px-8">
       <!-- Editorial Header -->
-      <header class="mb-10 flex flex-col gap-5 border-b border-[#17362D]/12 pb-7 md:flex-row md:items-end md:justify-between">
+      <header class="mb-3 flex flex-col gap-2 border-b border-[#17362D]/12 pb-3 lg:mb-10 lg:gap-5 lg:pb-7 md:flex-row md:items-end md:justify-between">
         <div>
-          <div class="mb-2 flex items-center gap-3">
+          <div class="mb-2 hidden items-center gap-3 lg:flex">
             <span class="h-px w-8 bg-[#C8A45D]" />
             <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.32em] text-[#9E7C38]">
-              Samlot Diamond Resort
+              {{ settings.site_name }}
             </p>
           </div>
-          <h1 class="font-['Cinzel'] text-3xl font-medium tracking-tight text-[#17362D] sm:text-4xl">
+          <h1 class="font-['Cinzel'] text-2xl font-medium tracking-tight lg:text-3xl text-[#17362D] sm:text-4xl">
             Booking &amp; Payment
           </h1>
         </div>
 
-        <NuxtLink v-if="currentStep === 1" to="/rooms" class="self-start text-sm font-medium underline">Back to accommodations</NuxtLink>
+        <NuxtLink v-if="currentStep === 1" to="/rooms" class="inline-flex min-h-11 items-center self-start text-sm font-medium underline lg:min-h-0">Back to accommodations</NuxtLink>
       </header>
-      <ol aria-label="Booking progress" class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <ol aria-label="Booking progress" class="mb-4 grid grid-cols-4 gap-1 lg:mb-6 lg:gap-2">
         <li v-for="(label, index) in ['Select stay', 'Guest details', 'Review & payment', 'Confirmation']"
           :key="label" :aria-current="currentStep === index + 1 ? 'step' : undefined"
-          class="rounded-xl border px-3 py-2 text-sm"
+          class="min-w-0 rounded-md border px-1 py-2 text-center text-[11px] leading-tight lg:rounded-xl lg:px-3 lg:text-left lg:text-sm"
           :class="currentStep === index + 1 ? 'border-[#17362D] bg-[#17362D] font-semibold text-white' : 'border-[#17362D]/15 text-[#17362D]'">
-          {{ index + 1 }}. {{ label }}
+          <span class="hidden lg:inline">{{ index + 1 }}. {{ label }}</span>
+          <span class="lg:hidden">{{ ['Stay', 'Guests', 'Payment', 'Done'][index] }}</span>
         </li>
       </ol>
 
-      <SharedPaymentStatus v-if="status === 'awaiting_payment' && activeBooking?.payment_attempt" :receipt="activeBooking" @updated="activeBooking = $event" />
+      <SharedPaymentStatus v-if="status === 'awaiting_payment' && activeBooking?.payment_attempt" :receipt="activeBooking" @updated="updateSharedPayment" />
 
       <!-- Awaiting Payment -->
       <div
         v-else-if="status === 'awaiting_payment'"
-        class="mx-auto max-w-2xl rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.12)] sm:p-10"
+        class="mx-auto max-w-2xl rounded-xl border border-[#17362D]/10 bg-white p-3 lg:rounded-[2rem] lg:p-10 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.12)]"
       >
         <div class="text-center">
           <p class="text-xs font-semibold uppercase tracking-[0.25em] text-[#9E7C38]">
@@ -312,7 +373,7 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
       <!-- Success State -->
       <div
         v-else-if="status === 'sent'"
-        class="mx-auto max-w-2xl rounded-[2rem] border border-[#17362D]/10 bg-white p-8 text-center shadow-[0_18px_48px_-20px_rgba(23,54,45,0.12)] sm:p-12"
+        class="mx-auto max-w-2xl rounded-xl border border-[#17362D]/10 bg-white p-4 lg:rounded-[2rem] lg:p-12 text-center shadow-[0_18px_48px_-20px_rgba(23,54,45,0.12)]"
       >
         <p class="text-xs font-semibold uppercase tracking-[0.25em] text-[#9E7C38]">
           {{
@@ -328,7 +389,7 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
           Your booking request has been received. Please save your reservation code below.
         </p>
 
-        <div class="my-7 rounded-2xl border border-neutral-200/80 bg-[#FAF9F6] p-6">
+        <div class="my-4 rounded-xl border border-neutral-200/80 bg-[#FAF9F6] p-3 lg:my-7 lg:rounded-2xl lg:p-6">
           <p class="text-xs uppercase tracking-widest text-neutral-500">Booking Code</p>
           <p class="mt-2 break-all font-mono text-2xl font-bold text-[#17362D]">
             {{ bookingCode }}
@@ -364,7 +425,7 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
       <!-- Loading State -->
       <div
         v-else-if="status === 'sending'"
-        class="mx-auto max-w-lg rounded-[2rem] border border-[#17362D]/10 bg-white p-10 text-center shadow-sm"
+        class="mx-auto max-w-lg rounded-xl border border-[#17362D]/10 bg-white p-4 lg:rounded-[2rem] lg:p-10 text-center shadow-sm"
       >
         <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D]">
           Processing Reservation
@@ -377,7 +438,7 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
       <!-- Error State -->
       <div
         v-else-if="status === 'error'"
-        class="mx-auto max-w-lg rounded-[2rem] border border-red-200 bg-white p-10 text-center shadow-sm"
+        class="mx-auto max-w-lg rounded-xl border border-red-200 bg-white p-4 lg:rounded-[2rem] lg:p-10 text-center shadow-sm"
       >
         <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D]">
           Reservation Could Not Be Confirmed
@@ -394,37 +455,73 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
         </button>
       </div>
 
-      <div v-else id="booking-form" class="grid items-start gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_360px] lg:pb-0">
-        <form class="min-w-0 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] sm:p-8" @submit.prevent="advance">
-          <h2 ref="stepHeading" tabindex="-1" class="mb-5 font-['Cinzel'] text-2xl text-[#17362D] focus:outline-none">
+      <div v-else id="booking-form" class="booking-workflow grid items-start gap-4 pb-28 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:pb-0">
+        <form id="stay-checkout-form" class="min-w-0 rounded-xl border border-[#17362D]/10 bg-white p-3 lg:rounded-[2rem] lg:p-8 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)]" @submit.prevent="advance">
+          <h2 ref="stepHeading" tabindex="-1" class="mb-3 font-['Cinzel'] text-xl lg:mb-5 lg:text-2xl text-[#17362D] focus:outline-none">
             {{ ['Choose your accommodation', 'Who is staying?', 'Review and reserve'][step - 1] }}
           </h2>
 
-          <div v-if="step === 1" class="space-y-6">
+          <div v-if="step === 1" class="space-y-3.5 lg:space-y-6">
             <p v-if="cartDatesChanged" class="rounded-xl bg-[#FAF4E6] p-3 text-sm">Cart stays had different dates. Review the shared date range below before requesting a quote.</p>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <ResortDatePicker v-model="form.checkIn" label="Check-in" />
-              <ResortDatePicker v-model="form.checkOut" label="Check-out" :min-date="form.checkIn" />
+            <div class="booking-dates grid grid-cols-2 gap-2 sm:gap-4">
+              <ResortDatePicker v-model="form.checkIn" label="Check-in" :min-date="today" />
+              <ResortDatePicker v-model="form.checkOut" label="Check-out" :min-date="addStayDays(form.checkIn, 1) || today" />
             </div>
-            <p v-if="!rooms.length" role="status" class="text-sm text-neutral-600">No accommodations are available to select. <NuxtLink to="/rooms" class="underline">Return to rooms</NuxtLink></p>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div v-for="room in rooms" :key="room.id" class="overflow-hidden rounded-2xl border" :class="selectedLine(room.id) ? 'border-[#C8A45D]' : 'border-neutral-200'">
-                <ResponsiveImage :src="room.cover_image || '/picture/cam2.jpg'" :variants="room.image_variants" :alt="room.name" sizes="(min-width: 768px) 30vw, 90vw" class="h-32 w-full object-cover" />
-                <div class="p-4">
-                  <button type="button" :aria-pressed="!!selectedLine(room.id)" class="w-full text-left text-[#17362D]" @click="toggleRoom(room)">
-                    <span class="block font-['Cinzel'] text-base">{{ room.name }}</span>
-                    <span class="text-sm underline">{{ selectedLine(room.id) ? 'Remove from stay' : 'Select room' }}</span>
+            <p v-if="nights > 0" class="text-sm font-medium lg:hidden">{{ nights }} {{ nights === 1 ? 'night' : 'nights' }}</p>
+            <p v-if="roomsLoading" role="status" class="text-sm text-neutral-600">Loading accommodations...</p>
+            <p v-else-if="roomsError" role="alert" class="text-sm text-red-800">Accommodations could not be loaded.
+              <button type="button" class="min-h-11 underline" @click="reloadRooms()">Try again</button>
+            </p>
+            <p v-else-if="!rooms.length" role="status" class="text-sm text-neutral-600">No accommodations are available to select.</p>
+            <p v-if="hasAvailabilityError" class="text-sm text-red-800 lg:hidden">Some room checks failed.
+              <button type="button" class="min-h-11 underline" @click="availabilityRetry++">Retry availability</button>
+            </p>
+            <div class="grid gap-3 sm:grid-cols-2 lg:gap-4">
+              <article v-for="room in rooms" :key="room.id" class="relative rounded-xl border lg:overflow-hidden lg:rounded-2xl"
+                :class="selectedLine(room.id) ? 'border-[#C8A45D] bg-[#FFFCF4]' : 'border-neutral-200'">
+                <ResponsiveImage :src="room.cover_image" :variants="room.image_variants" :alt="room.name" fallback="/picture/cam2.jpg"
+                  sizes="(min-width: 768px) 30vw, 90vw" loading="lazy" class="h-28 w-full rounded-t-[inherit] object-cover lg:h-32" />
+                <div class="min-w-0 space-y-2 p-3 lg:space-y-0 lg:p-4">
+                  <div class="flex items-start justify-between gap-2 lg:hidden">
+                    <h3 class="min-w-0 break-words font-['Cinzel'] text-base font-semibold">{{ room.name }}</h3>
+                    <span v-if="selectedLine(room.id)" class="shrink-0 rounded-full bg-[#EAE0C4] px-2 py-1 text-xs font-semibold">Selected</span>
+                  </div>
+                  <div class="space-y-1 text-xs lg:hidden">
+                    <p>Up to {{ room.max_adults }} adults<span v-if="room.max_children"> and {{ room.max_children }} children</span> per room</p>
+                    <p v-if="checkingRooms" role="status">Checking availability...</p>
+                    <p v-else-if="availability[room.id]?.available" class="text-[#235C40]">{{ availability[room.id]?.remaining_units }} available for these dates</p>
+                    <p v-else-if="availability[room.id]" class="text-red-800">{{ availability[room.id]?.message || 'Unavailable for these dates' }}</p>
+                    <p v-else>{{ availability[room.id] === null ? 'Availability could not be checked' : 'Choose dates to check availability' }}</p>
+                    <p v-if="availability[room.id]?.nightly_rate">{{ money(availability[room.id]!.nightly_rate!) }} / night</p>
+                    <p v-for="price in quote?.lines.filter(item => item.accommodation_type === room.id)" :key="price.accommodation_type" class="font-semibold">{{ money(price.subtotal) }} for this stay</p>
+                  </div>
+                  <button type="button" :aria-pressed="!!selectedLine(room.id)"
+                    :disabled="mobile && !selectedLine(room.id) && availability[room.id]?.available === false"
+                    class="min-h-11 w-full rounded-md border border-[#17362D]/20 px-2 text-sm font-semibold text-[#17362D] disabled:opacity-50 lg:min-h-0 lg:rounded-none lg:border-0 lg:px-0 lg:text-left lg:font-normal" @click="toggleRoom(room)">
+                    <span class="hidden font-['Cinzel'] text-base lg:block">{{ room.name }}</span>
+                    <span class="lg:underline">{{ selectedLine(room.id) ? 'Remove from stay' : 'Select room' }}</span>
                   </button>
                   <template v-for="line in lines.filter(item => item.accommodation_type === room.id)" :key="line.accommodation_type">
-                    <div class="mt-3 grid grid-cols-3 gap-2">
-                      <label class="text-xs">Rooms<input v-model.number="line.quantity" type="number" min="1" max="20" required :class="inputClass"></label>
-                      <label class="text-xs">Adults / room<input v-model.number="line.adults" type="number" min="1" :max="room.max_adults" required :class="inputClass"></label>
-                      <label class="text-xs">Children / room<input v-model.number="line.children" type="number" min="0" :max="room.max_children" required :class="inputClass"></label>
+                    <StayPartyPicker v-model:rooms="line.quantity" v-model:adults="line.adults" v-model:children="line.children"
+                      :max-adults="room.max_adults" :max-children="room.max_children"
+                      :max-rooms="Math.min(20, availability[room.id]?.remaining_units ?? 20)" inline class="lg:hidden" />
+                    <div class="mt-3 hidden grid-cols-3 gap-2 lg:grid">
+                      <label class="text-xs">Rooms<input v-model.number="line.quantity" type="number" min="1" max="20" :required="!mobile" :class="inputClass"></label>
+                      <label class="text-xs">Adults / room<input v-model.number="line.adults" type="number" min="1" :max="room.max_adults" :required="!mobile" :class="inputClass"></label>
+                      <label class="text-xs">Children / room<input v-model.number="line.children" type="number" min="0" :max="room.max_children" :required="!mobile" :class="inputClass"></label>
                     </div>
                   </template>
                 </div>
-              </div>
+              </article>
             </div>
+            <NuxtLink v-if="diningCount" to="/cart"
+              class="flex min-h-11 items-center justify-between gap-3 border-t border-[#17362D]/15 py-2 text-sm lg:hidden">
+              <span class="min-w-0 font-medium">Dining in your cart <span class="ml-1 text-[#17362D]/70">({{ diningCount }})</span></span>
+              <span class="flex shrink-0 items-center gap-1 font-semibold">
+                View cart
+                <svg aria-hidden="true" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+              </span>
+            </NuxtLink>
             <details class="rounded-2xl bg-[#FAF9F6] p-4 text-[#17362D]" :open="form.addons.length > 0">
               <summary class="cursor-pointer font-medium">Optional stay extras</summary>
               <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -450,18 +547,18 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
               <button type="button" class="underline" @click="goToStep(1)">Edit dates or rooms</button>
               <button type="button" class="underline" @click="goToStep(2)">Edit guest details</button>
             </div>
-            <label v-for="method in paymentMethods" :key="method.value" class="flex cursor-pointer gap-3 rounded-xl border p-4" :class="form.paymentMethod === method.value ? 'border-[#C8A45D] bg-[#FAF4E6]' : 'border-neutral-200'">
+            <label v-for="method in quotedMethods" :key="method.value" class="flex cursor-pointer gap-3 rounded-xl border p-4" :class="form.paymentMethod === method.value ? 'border-[#C8A45D] bg-[#FAF4E6]' : 'border-neutral-200'">
               <input v-model="form.paymentMethod" type="radio" name="payment" :value="method.value" class="accent-[#17362D]">
               <span><strong class="block text-[#17362D]">{{ method.label }}</strong><span class="text-sm text-neutral-600">{{ method.sub }}</span></span>
             </label>
           </fieldset>
 
           <p v-if="quoteError || (step === 3 && serverError)" role="alert" class="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">{{ quoteError || serverError }}</p>
-          <div class="mt-6 flex flex-wrap justify-between gap-3">
+          <div class="mt-3 flex flex-wrap justify-between gap-3 lg:mt-6">
             <button v-if="step > 1" type="button" class="rounded-full px-4 py-3 text-sm text-[#17362D] underline" @click="goToStep(step - 1)">Back</button>
-            <button v-if="step === 3 && !quote" type="button" class="rounded-full bg-[#17362D] px-5 py-3 text-sm text-white" @click="goToStep(1)">Review a new quote</button>
+            <button v-if="step === 3 && !quote" type="button" class="hidden lg:block rounded-full bg-[#17362D] px-5 py-3 text-sm text-white" @click="goToStep(1)">Review a new quote</button>
             <button v-else type="submit" :disabled="quoting || (step === 1 && (!lines.length || !form.checkIn || !form.checkOut))"
-              class="ml-auto rounded-full bg-[#17362D] px-9 py-4 text-sm font-semibold tracking-wide text-[#D4AF37] shadow-md motion-safe:transition hover:bg-[#1f473b] disabled:opacity-50">
+              class="ml-auto hidden rounded-full bg-[#17362D] px-9 lg:block py-4 text-sm font-semibold tracking-wide text-[#D4AF37] shadow-md motion-safe:transition hover:bg-[#1f473b] disabled:opacity-50">
               {{ step === 1 ? (quoting ? 'Checking your stay…' : quote ? 'Continue to guest details' : 'Check availability & price') : step === 2 ? 'Continue to payment' : 'Reserve this stay' }}
             </button>
           </div>
@@ -470,13 +567,69 @@ const money = (amount: string | number) => new Intl.NumberFormat('en-US', { styl
         <div class="hidden rounded-[2rem] border border-[#17362D]/10 bg-white p-2 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] lg:sticky lg:top-28 lg:block">
           <RoomsReservationSummary :quote="quote" :dates="dateLabel" />
         </div>
-        <details class="fixed inset-x-0 bottom-0 z-40 border-t border-[#17362D]/15 bg-[#FAF9F6] shadow-lg lg:hidden">
-          <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-semibold text-[#17362D]">
-            Stay summary <span>{{ quote ? money(quote.total) : 'View details' }} ▴</span>
-          </summary>
-          <div class="max-h-[55dvh] overflow-y-auto"><RoomsReservationSummary :quote="quote" :dates="dateLabel" /></div>
-        </details>
+        <div class="mobile-booking-summary fixed inset-x-0 bottom-0 z-40 border-t border-[#17362D]/15 bg-[#FAF9F6] shadow-lg lg:hidden">
+          <details ref="mobileSummary">
+            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold">
+              <span>Stay breakdown</span>
+              <span>{{ quote ? money(quote.total) : 'Price pending' }} <span aria-hidden="true">&uarr;</span></span>
+            </summary>
+            <div class="max-h-[38dvh] overflow-auto overscroll-contain">
+              <RoomsReservationSummary :quote="quote" :dates="dateLabel" />
+              <dl v-if="lines.length" class="flex flex-wrap gap-x-4 gap-y-1 px-5 pb-3 text-xs">
+                <div><dt class="inline font-semibold">Rooms </dt><dd class="inline">{{ lines.reduce((total, line) => total + line.quantity, 0) }}</dd></div>
+                <div><dt class="inline font-semibold">Adults </dt><dd class="inline">{{ lines.reduce((total, line) => total + line.adults * line.quantity, 0) }}</dd></div>
+                <div><dt class="inline font-semibold">Children </dt><dd class="inline">{{ lines.reduce((total, line) => total + line.children * line.quantity, 0) }}</dd></div>
+              </dl>
+            </div>
+          </details>
+          <div class="px-3 pb-2">
+            <button v-if="step === 3 && !quote" type="button" class="min-h-11 w-full rounded-lg bg-[#17362D] px-4 text-sm font-semibold text-white" @click="goToStep(1)">{{ mobileAction }}</button>
+            <button v-else type="submit" form="stay-checkout-form" :disabled="!canContinue"
+              class="min-h-11 w-full rounded-lg bg-[#17362D] px-4 text-sm font-semibold text-white disabled:opacity-50">{{ mobileAction }}</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </template>
+
+
+<style scoped>
+.mobile-booking-summary {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (max-width: 1023px) {
+  .booking-dates :deep(button) {
+    min-height: 44px;
+  }
+
+  .booking-dates :deep([role="group"]) {
+    position: fixed;
+    top: max(4rem, env(safe-area-inset-top));
+    left: 50%;
+    right: auto;
+    width: min(100vw, 360px);
+    max-height: calc(100dvh - 5rem);
+    overflow-y: auto;
+    padding-inline: 5px;
+    translate: -50% 0;
+  }
+
+  .booking-dates :deep([role="group"] .grid) {
+    gap: 0;
+  }
+
+  .booking-dates :deep([role="group"] button:not([data-day])) {
+    min-width: 44px;
+  }
+
+  .booking-workflow {
+    padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+  }
+
+  .booking-workflow:has(input:not([type]):focus, input[type="tel"]:focus, input[type="email"]:focus, textarea:focus) .mobile-booking-summary {
+    visibility: hidden;
+  }
+}
+</style>

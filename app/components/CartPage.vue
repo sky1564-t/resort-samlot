@@ -238,7 +238,7 @@ function showReceipt(result: CheckoutConfirmation) {
         <h2 class="font-['Cinzel'] text-2xl">Reservation received</h2>
         <p class="mt-3">Confirmation reference: <strong>{{ receipt.booking_code }}</strong></p>
         <dl class="mt-4 max-w-sm space-y-2 text-sm">
-          <div class="flex justify-between"><dt>Dining status</dt><dd class="capitalize">{{ receipt.dining_status }}</dd></div>
+          <div v-if="receipt.dining_status" class="flex justify-between"><dt>Dining status</dt><dd class="capitalize">{{ receipt.dining_status }}</dd></div>
           <div v-if="receipt.status" class="flex justify-between"><dt>Stay status</dt><dd class="capitalize">{{ receipt.status }}</dd></div>
           <div class="flex justify-between"><dt>Accommodation</dt><dd>{{ displayMoney(receipt.accommodation_subtotal) }}</dd></div>
           <div class="flex justify-between"><dt>Dining</dt><dd>{{ displayMoney(receipt.dining_subtotal) }}</dd></div>
@@ -246,7 +246,7 @@ function showReceipt(result: CheckoutConfirmation) {
         </dl>
         <p v-if="receipt.meal" class="mt-3 text-sm">{{ receipt.meal.method === 'room_service' ? 'Room service' : 'Dine-in' }} &middot; {{ dateLabel(receipt.meal.date) }} at {{ receipt.meal.time }} (Cambodia time)</p>
         <SharedPaymentStatus v-if="receipt.payment_attempt" :receipt="receipt" @updated="showReceipt" />
-        <p v-else class="mt-2 text-sm">Payment is deferred for orders with dining.</p>
+        <p v-else-if="receipt.dining_status" class="mt-2 text-sm">The kitchen starts preparation after dining payment is verified.</p>
         <button type="button" :disabled="checkingStatus" class="mt-4 text-sm font-semibold underline" @click="refreshStatus">
           {{ checkingStatus ? 'Checking status' : 'Refresh order status' }}
         </button>
@@ -281,9 +281,17 @@ function showReceipt(result: CheckoutConfirmation) {
                 <div class="min-w-0">
                   <h3 class="break-words text-sm font-semibold sm:text-base">{{ item.name }}</h3>
                   <p v-if="isUnavailableFood(item)" class="mt-1 text-xs text-red-800">Unavailable online</p>
-                  <div v-if="group.stay" class="mt-1 space-y-0.5 text-xs text-[#17362D]/75">
-                    <p>{{ dateLabel(item.checkIn) }} &rarr; {{ dateLabel(item.checkOut) }}</p>
-                    <p>{{ item.nights || 1 }} {{ (item.nights || 1) === 1 ? 'night' : 'nights' }} &middot; {{ item.adults ?? 1 }} {{ (item.adults ?? 1) === 1 ? 'adult' : 'adults' }}, {{ item.children ?? 0 }} {{ item.children === 1 ? 'child' : 'children' }} per room</p>
+                  <div v-if="group.stay" class="mt-1 space-y-1 text-xs leading-snug text-[#17362D]/80 sm:text-sm">
+                    <p class="flex flex-wrap items-baseline gap-x-1.5">
+                      <time :datetime="item.checkIn" class="whitespace-nowrap">{{ dateLabel(item.checkIn) }}</time>
+                      <span aria-hidden="true">&ndash;</span><span class="sr-only">to</span>
+                      <time :datetime="item.checkOut" class="whitespace-nowrap">{{ dateLabel(item.checkOut) }}</time>
+                    </p>
+                    <p class="flex flex-wrap gap-x-1.5 gap-y-0.5">
+                      <span>{{ item.nights || 1 }} {{ (item.nights || 1) === 1 ? 'night' : 'nights' }}</span>
+                      <span aria-hidden="true">&middot;</span>
+                      <span>{{ item.adults ?? 1 }} {{ (item.adults ?? 1) === 1 ? 'adult' : 'adults' }}<template v-if="item.children">, {{ item.children }} {{ item.children === 1 ? 'child' : 'children' }}</template><template v-if="item.quantity > 1"> per room</template></span>
+                    </p>
                   </div>
                 </div>
                 <strong v-if="rowSubtotal(item) !== undefined" class="text-sm tabular-nums">{{ displayMoney(rowSubtotal(item)) }}</strong>

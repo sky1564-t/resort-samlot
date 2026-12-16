@@ -266,13 +266,20 @@ function roomStatus(room: Room) {
             </article>
           </div>
         </div>
-        <div v-if="selectedCount && !changed" class="rounded-2xl bg-[#FAF9F6] p-4 text-sm text-[#17362D]">
-          <p>{{ selectedCount }} of {{ search.rooms }} rooms selected &middot; {{ selectedCount * (search.adults + search.children) }} guests in selected rooms</p>
-          <p v-if="selectionTooLarge" role="status">Reduce or remove unavailable room selections to update your cart.</p>
-          <p v-else-if="quoting" role="status">Checking current prices and inventory&hellip;</p>
-          <p v-else-if="quoteError" role="alert">{{ quoteError }} <button type="button" class="underline" @click="refreshQuote()">Retry quote</button></p>
-          <p v-else-if="quote" class="mt-1 font-semibold">Stay total {{ money(quote.total) }} for {{ quote.nights }} {{ quote.nights === 1 ? 'night' : 'nights' }}</p>
-          <button v-if="hasUnsavedStay && quote && !selectionTooLarge" type="button" class="mt-3 rounded-full bg-[#17362D] px-5 py-2 text-white" @click="saveSelection(quote)">Update rooms in cart</button>
+        <div v-if="selectedCount && !changed" class="border-t border-[#17362D]/15 py-3 text-sm text-[#17362D]">
+          <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+            <p><strong class="font-semibold">{{ selectedCount }} of {{ search.rooms }} rooms selected</strong>
+              <span class="ml-1 text-[#17362D]/75">&middot; {{ selectedCount * (search.adults + search.children) }} {{ selectedCount * (search.adults + search.children) === 1 ? 'guest' : 'guests' }}</span>
+            </p>
+            <p v-if="quote && !selectionTooLarge && !quoting && !quoteError" class="flex flex-wrap items-baseline gap-x-2">
+              <span class="text-[#17362D]/75">{{ quote.nights }} {{ quote.nights === 1 ? 'night' : 'nights' }}</span>
+              <strong class="font-semibold tabular-nums">Total {{ money(quote.total) }}</strong>
+            </p>
+          </div>
+          <p v-if="selectionTooLarge" role="status" class="mt-2">Reduce or remove unavailable room selections to update your cart.</p>
+          <p v-else-if="quoting" role="status" class="mt-2">Checking prices and availability&hellip;</p>
+          <p v-else-if="quoteError" role="alert" class="mt-2 text-red-800">{{ quoteError }} <button type="button" class="underline" @click="refreshQuote()">Retry quote</button></p>
+          <button v-if="hasUnsavedStay && quote && !selectionTooLarge" type="button" class="mt-3 min-h-11 rounded-md bg-[#17362D] px-4 text-white" @click="saveSelection(quote)">Update rooms in cart</button>
         </div>
       </div>
     </div>

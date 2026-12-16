@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import type { Booking, BookingPayload } from '~/types/booking'
 import type { Room } from '~/types/room'
+import { resortToday } from '~/utils/stayDates'
 
 definePageMeta({
   layout: 'admin',
@@ -14,6 +15,7 @@ useHead({
 })
 
 const {
+  client,
   getBookings,
   getRooms,
   createBooking,
@@ -23,6 +25,7 @@ const {
 } = useApi()
 
 const route = useRoute()
+const access = useAdminAccess()
 const linkedReference = computed(() => typeof route.query.reference === 'string' ? route.query.reference : '')
 const { data: bookings, pending, error, refresh } = await useAsyncData<Booking[]>(
   'admin-bookings',
@@ -103,6 +106,12 @@ const statusBadge = (status: string) => {
   return map[status] || 'bg-neutral-100 text-neutral-700'
 }
 
+// show check-in only during the reserved stay in the resort timezone.
+function canCheckIn(booking: Booking) {
+  const today = resortToday()
+  return !!access.value?.can_manage_stays && ['pending', 'confirmed'].includes(booking.status) && booking.check_in <= today && today < booking.check_out
+}
+
 const handleCheckIn = async (booking: Booking) => {
   if (!confirm(`Check in ${getGuestFullName(booking)} (${booking.booking_code})?`)) return
   actionLoadingId.value = booking.id
@@ -130,6 +139,23 @@ const handleCheckOut = async (booking: Booking) => {
 }
 
 const selectedBooking = ref<Booking | null>(null)
+const cancellationError = ref('')
+
+// release the room through the reservation cancellation API.
+async function cancelBooking(booking: Booking) {
+  if (actionLoadingId.value !== null || !confirm('Cancel reservation ' + booking.booking_code + '?')) return
+  actionLoadingId.value = booking.id
+  cancellationError.value = ''
+  try {
+    selectedBooking.value = await client<Booking>('/bookings/' + booking.id + '/cancel/', { method: 'POST' })
+    await refresh()
+  } catch (cause) {
+    cancellationError.value = (cause as { data?: { detail?: string } }).data?.detail || 'Cancellation could not be completed.'
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
 
 const showCreateModal = ref(false)
 const creating = ref(false)
@@ -278,7 +304,7 @@ const inputClass =
           <button type="button" :disabled="pending" class="min-h-10 rounded-md border border-[#17362D]/20 bg-white px-3 font-semibold hover:bg-[#F2F5F0] disabled:opacity-50" @click="refresh()">
             {{ pending ? 'Refreshing...' : 'Refresh' }}
           </button>
-          <button type="button" class="min-h-10 rounded-md bg-[#17362D] px-3 font-semibold text-white hover:bg-[#1f473b]" @click="openCreateModal">
+          <button v-if="access?.can_manage_stays" type="button" class="min-h-10 rounded-md bg-[#17362D] px-3 font-semibold text-white hover:bg-[#1f473b]" @click="openCreateModal">
             New booking
           </button>
         </div>
@@ -366,9 +392,9 @@ const inputClass =
                 </td>
                 <td role="cell" class="col-span-2 xl:px-4 xl:py-3">
                   <div class="flex flex-wrap gap-2 xl:justify-end">
-                    <button v-if="b.status === 'pending' || b.status === 'confirmed'" type="button" :disabled="actionLoadingId === b.id" class="min-h-9 whitespace-nowrap rounded-md bg-[#17362D] px-2.5 text-xs font-semibold text-white hover:bg-[#1f473b] disabled:opacity-50" @click="handleCheckIn(b)">Check in</button>
-                    <button v-if="b.status === 'checked_in'" type="button" :disabled="actionLoadingId === b.id" class="min-h-9 whitespace-nowrap rounded-md bg-[#17362D] px-2.5 text-xs font-semibold text-white hover:bg-[#1f473b] disabled:opacity-50" @click="handleCheckOut(b)">Check out</button>
-                    <button type="button" :aria-label="`Details for ${b.booking_code}`" class="min-h-9 rounded-md border border-[#17362D]/20 bg-white px-2.5 text-xs font-semibold hover:bg-[#F2F5F0]" @click="selectedBooking = b">Details</button>
+                    <button v-if="canCheckIn(b)" type="button" :disabled="actionLoadingId === b.id" class="min-h-9 whitespace-nowrap rounded-md bg-[#17362D] px-2.5 text-xs font-semibold text-white hover:bg-[#1f473b] disabled:opacity-50" @click="handleCheckIn(b)">Check in</button>
+                    <button v-if="access?.can_manage_stays && b.status === 'checked_in'" type="button" :disabled="actionLoadingId === b.id" class="min-h-9 whitespace-nowrap rounded-md bg-[#17362D] px-2.5 text-xs font-semibold text-white hover:bg-[#1f473b] disabled:opacity-50" @click="handleCheckOut(b)">Check out</button>
+                    <button type="button" :aria-label="`Details for ${b.booking_code}`" class="min-h-9 rounded-md border border-[#17362D]/20 bg-white px-2.5 text-xs font-semibold hover:bg-[#F2F5F0]" @click="selectedBooking = b; cancellationError = ''">Details</button>
                   </div>
                 </td>
               </tr>
@@ -445,7 +471,12 @@ const inputClass =
           </div>
         </div>
 
-        <div class="mt-6 flex justify-end">
+        <p v-if="cancellationError" role="alert" class="mt-3 text-sm text-red-800">{{ cancellationError }}</p>
+        <p v-else-if="selectedBooking.status === 'cancelled'" role="status" class="mt-3 text-sm">Reservation cancelled.</p>
+        <div class="mt-6 flex flex-wrap justify-end gap-2">
+          <button v-if="access?.can_manage_stays && ['pending', 'confirmed'].includes(selectedBooking.status)"
+            type="button" :disabled="actionLoadingId !== null" class="min-h-10 rounded-md border border-red-200 px-3 text-sm font-semibold text-red-800 disabled:opacity-50"
+            @click="cancelBooking(selectedBooking)">Cancel reservation</button>
           <button
             type="button"
             @click="selectedBooking = null"

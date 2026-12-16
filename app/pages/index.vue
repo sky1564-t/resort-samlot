@@ -1,7 +1,9 @@
 <!-- app/pages/index.vue -->
 <script setup lang="ts">
-useHead({
-  title: 'Samlot Diamond Resort | Luxury Mountain Retreat in Battambang',
+const settings = useWebsiteSettings()
+useSeoMeta({
+  title: () => settings.value.seo_title || settings.value.site_name,
+  ogTitle: () => settings.value.seo_title || settings.value.site_name,
 })
 
 const { initCart } = useCart()

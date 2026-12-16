@@ -9,6 +9,8 @@ const showLoginModal = ref(false)
 const accessToken = useCookie<string | null>('access_token', { maxAge: 60 * 60 * 24 })
 const refreshToken = useCookie<string | null>('refresh_token', { maxAge: 60 * 60 * 24 * 7 })
 
+const adminAccess = useAdminAccess()
+
 const isLoginPage = computed(() => route.path === '/admin/login')
 
 const loginForm = reactive({
@@ -63,6 +65,7 @@ const navGroups: NavGroup[] = [
   {
     label: 'Content & Website',
     items: [
+      { name: 'Website Settings', to: '/admin/website' },
       { name: 'Website Hero Banners', to: '/admin/hero' },
       {
         name: 'CMS Pages',
@@ -86,10 +89,44 @@ const navGroups: NavGroup[] = [
     items: [
       { name: 'Notifications', to: '/admin/notifications' },
       { name: 'Audit Logs', to: '/admin/audits' },
-      { name: 'Accounts & Staff', to: '/admin/accounts' },
+      { name: 'My Account', to: '/admin/my-account' },
+      { name: 'Staff Accounts', to: '/admin/accounts' },
     ],
   },
 ]
+
+const visibleNavGroups = computed(() => {
+  const pages = adminAccess.value?.admin_pages || []
+  return navGroups.map(group => ({
+    ...group,
+    items: group.items.filter(item => pages.includes(item.to)).map(item => ({
+      ...item,
+      children: item.children?.filter(child => pages.includes(child.to)),
+    })),
+  })).filter(group => group.items.length)
+})
+
+const navIcons: Record<string, string> = {
+  '/admin': 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  '/admin/reception': 'M3 18h18M5 18v-2a7 7 0 0 1 14 0v2M12 9V6m-2 0h4',
+  '/admin/bookings': 'M4 6h16v14H4zM8 3v6m8-6v6M4 11h16m-11 4 2 2 4-4',
+  '/admin/rooms': 'M3 19V7m18 12v-6H3m3 0V9h5v4m0-3h6a4 4 0 0 1 4 4',
+  '/admin/guests': 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-2-3m-4-9a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm2-4a4 4 0 0 1 0 8',
+  '/admin/kitchen': 'M4 19h16M6 16v-2a6 6 0 0 1 12 0v2M12 8V5',
+  '/admin/restaurant': 'M6 3v7m3-7v7m-6-7v7a3 3 0 0 0 6 0m-3 3v8M17 3c-2 2-3 5-3 9h5m0-9v18',
+  '/admin/payments': 'M3 6h18v12H3zM3 10h18m-14 4h3',
+  '/admin/settlement': 'M4 7h15l-3-3m4 13H5l3 3m11-13-3 3M5 17l3-3',
+  '/admin/reports': 'M4 4v16h16m-12-4v-4m4 4V8m4 8v-6',
+  '/admin/website': 'M3 4h18v16H3zM3 9h18m-10 4h6m-8 4h8',
+  '/admin/hero': 'M3 4h18v16H3zM3 16l6-5 4 4 3-2 5 4M16 8h.01',
+  '/admin/cms': 'M6 3h8l4 4v14H6zm8 0v5h4M9 12h6m-6 4h6',
+  '/admin/blog': 'M4 20h16M6 16l1-4 9-9 4 4-9 9zm8-11 4 4',
+  '/admin/gallery': 'M3 7h14v14H3zm4-4h14v14M3 18l5-4 3 3 3-2 3 3M12 11h.01',
+  '/admin/notifications': 'M18 8a6 6 0 0 0-12 0c0 6-3 7-3 8h18c0-1-3-2-3-8m-8 11a2 2 0 0 0 4 0',
+  '/admin/audits': 'M8 5H5v16h14V5h-3M8 3h8v4H8zm1 9h6m-6 4h6',
+  '/admin/my-account': 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m12-14a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
+  '/admin/accounts': 'M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-3 9 2 2 4-4',
+}
 
 const isExactActive = (path: string) => route.path === path
 
@@ -247,27 +284,33 @@ const logout = async () => {
       </div>
 
       <!-- Navigation Groups -->
-      <nav class="flex-1 overflow-y-auto px-3 py-5 space-y-6">
-        <div v-for="group in navGroups" :key="group.label">
-          <p class="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C8A45D]">
+      <nav class="min-h-0 flex-1 overflow-y-auto px-3 py-3 [scrollbar-width:thin] [scrollbar-color:#527268_transparent]">
+        <div v-for="group in visibleNavGroups" :key="group.label" class="border-b border-white/10 py-3 first:pt-1 last:border-b-0">
+          <p class="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#D8BC7D]">
             {{ group.label }}
           </p>
 
-          <ul class="space-y-1">
+          <ul class="space-y-0.5">
             <li v-for="item in group.items" :key="item.to">
               <!-- Expandable Parent Item -->
               <template v-if="item.children?.length">
                 <button
                   type="button"
                   @click="toggleSubmenu(item.to)"
+                  :aria-expanded="!!openMenus[item.to]"
                   :class="[
-                    'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer',
+                    'w-full flex items-center justify-between px-3 py-2 rounded-md text-[13px] font-bold transition cursor-pointer',
                     isParentActive(item)
                       ? 'bg-white/10 text-white'
-                      : 'text-white/75 hover:bg-white/10 hover:text-white',
+                      : 'text-white hover:bg-white/10',
                   ]"
                 >
-                  <span class="truncate">{{ item.name }}</span>
+                  <span class="flex min-w-0 items-center gap-2.5">
+                  <svg aria-hidden="true" class="size-4 shrink-0 text-[#D8BC7D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <path :d="navIcons[item.to]" />
+                  </svg>
+                    <span class="truncate">{{ item.name }}</span>
+                  </span>
                   <span class="text-xs text-[#D4AF37]">
                     {{ openMenus[item.to] ? '−' : '+' }}
                   </span>
@@ -282,10 +325,10 @@ const logout = async () => {
                       :to="child.to"
                       @click="sidebarOpen = false"
                       :class="[
-                        'block px-3 py-2 rounded-lg text-xs font-medium transition',
+                        'block rounded-md border-l-2 px-3 py-2 text-xs font-bold transition',
                         (child.to === '/admin/cms' ? isExactActive(child.to) : isActive(child.to))
-                          ? 'bg-white text-[#17362D] font-semibold shadow-xs'
-                          : 'text-white/70 hover:bg-white/10 hover:text-white',
+                          ? 'border-[#AD883E] bg-[#31564A] text-white'
+                          : 'border-transparent text-white hover:bg-white/10',
                       ]"
                     >
                       {{ child.name }}
@@ -300,13 +343,16 @@ const logout = async () => {
                 :to="item.to"
                 @click="sidebarOpen = false"
                 :class="[
-                  'block px-3 py-2.5 rounded-xl text-sm font-medium transition',
+                  'flex items-center gap-2.5 rounded-md border-l-2 px-3 py-2 text-[13px] font-bold transition',
                   isActive(item.to)
-                    ? 'bg-white text-[#17362D] font-semibold shadow-xs'
-                    : 'text-white/75 hover:bg-white/10 hover:text-white',
+                    ? 'border-[#AD883E] bg-[#31564A] text-white'
+                    : 'border-transparent text-white hover:bg-white/10',
                 ]"
               >
-                {{ item.name }}
+                <svg aria-hidden="true" class="size-4 shrink-0 text-[#D8BC7D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <path :d="navIcons[item.to]" />
+                  </svg>
+                <span>{{ item.name }}</span>
               </NuxtLink>
             </li>
           </ul>

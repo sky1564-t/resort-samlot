@@ -15,12 +15,13 @@ interface Unit {
 }
 interface Audit { id: number; action: string; description: string; created_at: string; user__username: string | null }
 interface Guest { id: number; first_name: string; last_name: string; email: string }
-const tabs = { arrivals: 'Arrivals today', departures: 'Departures today', in_house: 'In house', rooms: 'Physical rooms' }
+const tabs = { arrivals: 'Arrivals today', departures: 'Departures due', in_house: 'In house', rooms: 'Physical rooms' }
 type Tab = keyof typeof tabs
 const board = ref<PaginatedResponse<Stay> & { counts: Record<Exclude<Tab, 'rooms'>, number>; today: string; can_link_guest: boolean }>()
 const rooms = ref<PaginatedResponse<Unit>>()
 const { client, checkInBooking, checkOutBooking } = useApi()
-const tab = ref<Tab>('arrivals')
+const access = useAdminAccess()
+const tab = ref<Tab>(access.value?.can_manage_stays ? 'arrivals' : 'rooms')
 const page = ref(1)
 const loading = ref(false)
 const saving = ref(false)
@@ -186,7 +187,7 @@ async function saveDetail(body: Record<string, unknown>) {
       <button type="button" :class="button" :disabled="loading" @click="load">{{ loading ? 'Refreshing...' : 'Refresh' }}</button>
     </header>
     <nav aria-label="Reception views" class="flex flex-wrap gap-2 rounded-xl border border-[#17362D]/10 bg-[#F7F5EE] p-2">
-      <button v-for="(label, key) in tabs" :key="key" type="button" :aria-pressed="tab === key" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="tab === key ? 'bg-white shadow-sm' : ''" @click="selectTab(key)">{{ label }}<span v-if="key !== 'rooms' && board?.counts" class="ml-2 tabular-nums">{{ board.counts[key] }}</span></button>
+      <button v-for="(label, key) in tabs" v-show="key === 'rooms' || access?.can_manage_stays" :key="key" type="button" :aria-pressed="tab === key" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="tab === key ? 'bg-white shadow-sm' : ''" @click="selectTab(key)">{{ label }}<span v-if="key !== 'rooms' && board?.counts" class="ml-2 tabular-nums">{{ board.counts[key] }}</span></button>
     </nav>
     <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{{ error }}</p>
     <p v-if="loading && !result" role="status" class="rounded-xl bg-white p-5 text-sm">Loading reception records...</p>

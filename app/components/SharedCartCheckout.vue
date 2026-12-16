@@ -53,7 +53,7 @@ async function confirm() {
 <template>
   <section class="rounded-2xl border border-[#17362D]/10 bg-white p-5 sm:p-6">
     <h2 class="font-['Cinzel'] text-xl">Guest details</h2>
-    <p v-if="!quote?.payment_methods?.length" class="mt-2 text-sm text-[#17362D]/75">Online payment is unavailable for orders with dining.</p>
+    <p v-if="!quote?.payment_methods?.length" class="mt-2 text-sm text-[#17362D]/75">Online payment is unavailable. Dining preparation requires verified payment.</p>
     <p v-if="error" class="mt-3 text-sm text-red-800" role="alert">{{ error }}</p>
     <p v-else-if="stale" class="mt-3 text-sm" role="status">Refresh pricing in the summary before confirming.</p>
     <form class="mt-4" @submit.prevent="confirm">

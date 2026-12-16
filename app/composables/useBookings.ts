@@ -49,16 +49,9 @@ export const useBooking = () => {
   const route = useRoute()
   const { getRooms, createGuestBooking, getGuestCheckout, verifyBookingPayment, updateBookingPayment } = useApi()
 
-  const { data: rooms } = useAsyncData<Room[]>(
+  const { data: rooms, pending: roomsLoading, error: roomsError, refresh: reloadRooms } = useAsyncData<Room[]>(
     'booking-rooms',
-    async () => {
-      try {
-        const res: any = await getRooms()
-        return Array.isArray(res) ? res : (res?.results || [])
-      } catch {
-        return []
-      }
-    },
+    () => getRooms(),
     { default: () => [] }
   )
 
@@ -284,7 +277,7 @@ export const useBooking = () => {
 
   return {
     form,
-    rooms,
+    rooms, roomsLoading, roomsError, reloadRooms,
     bookingAddOns: BOOKING_ADDONS,
     toggleAddOn,
     errors,
