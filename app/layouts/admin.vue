@@ -1,5 +1,6 @@
 <!-- app/layouts/admin.vue -->
 <script setup lang="ts">
+import AdminNotificationBell from '~/components/AdminNotificationBell.vue'
 const route = useRoute()
 const { client } = useApi()
 const sidebarOpen = ref(false)
@@ -38,6 +39,7 @@ const navGroups: NavGroup[] = [
   {
     label: 'Accommodation',
     items: [
+      { name: 'Reception', to: '/admin/reception' },
       { name: 'Bookings', to: '/admin/bookings' },
       { name: 'Rooms & Villas', to: '/admin/rooms' },
       { name: 'Guests', to: '/admin/guests' },
@@ -61,7 +63,7 @@ const navGroups: NavGroup[] = [
   {
     label: 'Content & Website',
     items: [
-      { name: 'Website Settings', to: '/admin/website' },
+      { name: 'Website Hero Banners', to: '/admin/hero' },
       {
         name: 'CMS Pages',
         to: '/admin/cms',
@@ -351,13 +353,12 @@ const logout = async () => {
           </h1>
         </div>
 
-        <NuxtLink
-          to="/"
-          target="_blank"
-          class="shrink-0 text-xs font-semibold px-3.5 py-1.5 rounded-full border border-[#17362D]/20 bg-[#FAF9F6] text-[#17362D] hover:bg-[#17362D] hover:text-[#D4AF37] transition"
-        >
-          View Live Site →
-        </NuxtLink>
+        <div class="flex shrink-0 items-center gap-2">
+          <AdminNotificationBell v-if="accessToken" :key="accessToken" />
+          <NuxtLink to="/" target="_blank" class="hidden rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-3.5 py-1.5 text-xs font-semibold text-[#17362D] hover:bg-[#17362D] hover:text-white sm:inline-block">
+            View live site
+          </NuxtLink>
+        </div>
       </header>
 
       <!-- Page Slot -->
