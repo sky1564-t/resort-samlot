@@ -97,10 +97,11 @@ export const useApi = () => {
   }
 
   /* Payments */
-  const getPayments = (params?: { status?: string; method?: string }) => {
+  const getPayments = (params?: { status?: string; method?: string; reference?: string }) => {
     const query: Record<string, string> = {}
     if (params?.status && params.status !== 'all') query.status = params.status
     if (params?.method && params.method !== 'all') query.method = params.method
+    if (params?.reference) query.reference = params.reference
     return client('/payments/', { query })
   }
 
@@ -277,9 +278,10 @@ export const useApi = () => {
     },
 
     /* Bookings */
-    async getBookings(status?: string) {
+    async getBookings(status?: string, reference?: string) {
       const query: Record<string, string> = {}
       if (status && status !== 'all') query.status = status
+      if (reference) query.reference = reference
       const res = await client<ListOrPaginated<any>>('/bookings/', { query })
       return unwrapList(res)
     },

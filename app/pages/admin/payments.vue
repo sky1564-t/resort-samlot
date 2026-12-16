@@ -29,13 +29,17 @@ const { client, getPayments, verifyPayment } = useApi()
 
 const statusFilter = ref<'all' | 'pending' | 'paid' | 'failed' | 'refunded'>('all')
 const methodFilter = ref<'all' | 'khqr' | 'bank_transfer' | 'cash' | 'card'>('all')
-const searchQuery = ref('')
+const route = useRoute()
+const linkedReference = computed(() => typeof route.query.reference === 'string' ? route.query.reference : '')
+const searchQuery = ref(linkedReference.value)
+watch(linkedReference, value => { searchQuery.value = value })
 
 const { data: payments, pending, refresh } = await useAsyncData<PaymentRecord[]>(
   'admin-payments',
   async () => {
     try {
       const res: any = await getPayments({
+        reference: linkedReference.value,
         status: statusFilter.value,
         method: methodFilter.value,
       })
@@ -45,7 +49,7 @@ const { data: payments, pending, refresh } = await useAsyncData<PaymentRecord[]>
     }
   },
   {
-    watch: [statusFilter, methodFilter],
+    watch: [statusFilter, methodFilter, linkedReference],
     default: () => [],
   }
 )

@@ -20,7 +20,9 @@ interface Ledger extends PaginatedResponse<Attempt> {
   can_refund: boolean
 }
 const { getStaffSettlement, reconcileStaffPayment } = useApi()
-const reference = ref('')
+const route = useRoute()
+const linkedReference = computed(() => typeof route.query.reference === 'string' ? route.query.reference : '')
+const reference = ref(linkedReference.value)
 const page = ref(1)
 const data = ref<Ledger>()
 const busy = ref(false)
@@ -61,6 +63,7 @@ async function submit() {
   await load()
 }
 
+watch(linkedReference, value => { reference.value = value; page.value = 1; void load() })
 onMounted(load)
 </script>
 

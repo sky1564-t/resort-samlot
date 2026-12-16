@@ -19,7 +19,9 @@ const presets = [
   { value: 'upcoming', label: 'Upcoming', heading: 'Upcoming service' },
   { value: 'all', label: 'All', heading: 'All kitchen orders' },
 ] as const
-const servingPreset = ref<(typeof presets)[number]['value']>('today')
+const route = useRoute()
+const linkedReference = computed(() => typeof route.query.reference === 'string' ? route.query.reference : '')
+const servingPreset = ref<(typeof presets)[number]['value']>(linkedReference.value ? 'all' : 'today')
 const filtersOpen = ref(false)
 const filterPanelId = useId()
 const pillClass = 'min-h-9 rounded-full px-3.5 py-1.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#17362D]'
@@ -32,7 +34,7 @@ const drawer = ref<HTMLDialogElement>()
 const selectedReference = ref('')
 let drawerTrigger: HTMLElement | undefined
 const nextStatus = { received: 'preparing', preparing: 'ready', ready: 'completed' } as const
-const filters = reactive({ reference: '', date: '', serving_date: '', status: '', order_type: '' })
+const filters = reactive({ reference: linkedReference.value, date: '', serving_date: '', status: '', order_type: '' })
 const page = ref(1)
 const board = shallowRef<Awaited<ReturnType<typeof getDiningOrders>>>()
 const loading = ref(false)
@@ -82,6 +84,11 @@ async function load() {
     if (request === version) loading.value = false
   }
 }
+
+watch(linkedReference, reference => {
+  filters.reference = reference
+  if (reference) selectPreset('all')
+})
 
 watch([filters, servingPreset], () => {
   version++
