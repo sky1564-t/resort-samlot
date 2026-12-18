@@ -1,327 +1,193 @@
-<!-- app/components/RoomTest.vue -->
 <script setup lang="ts">
+import RoomPhotoGallery from '~/components/rooms/RoomPhotoGallery.vue'
+import StayPartyPicker from '~/components/rooms/StayPartyPicker.vue'
 import type { Room } from '~/types/room'
+import type { StayQuote } from '~/types/quote'
+import { roomImageSizes } from '~/utils/roomImageSizes'
+import { addStayDays, resortToday, stayNights } from '~/utils/stayDates'
 
-useHead({
-  title: 'Rooms & Suites | Samlot Diamond Resort',
-})
-
-const router = useRouter()
 const route = useRoute()
-const { getRooms, getHeroByPage } = useApi()
-const cart = useCart()
-const { items: cartItems, addItem, initCart } = cart
+const draft = useStayDraft()
+const { stayItems, initCart, replaceStays } = useCart()
+const { getRooms, checkAvailability, getHeroByPage } = useApi()
+const { data: rooms, pending, error, refresh } = await useAsyncData('public-rooms', getRooms, { default: () => [] })
+const { data: hero } = await useAsyncData('hero-rooms', () => getHeroByPage('rooms').catch(() => null))
 
-const addedRoomId = ref<number | string | null>(null)
-const datePickerRoomId = ref<number | string | null>(null)
-const cardDateError = ref('')
-const activeFilter = ref<string>('all')
-let addedTimer: ReturnType<typeof setTimeout> | null = null
+const today = ref(resortToday())
+const requestedStart = typeof route.query.checkIn === 'string' ? route.query.checkIn : ''
+const requestedEnd = typeof route.query.checkOut === 'string' ? route.query.checkOut : ''
+const start = draft.value?.check_in || requestedStart || today.value
+const search = reactive({
+  start,
+  end: draft.value?.check_out || requestedEnd || addStayDays(start, 1),
+  adults: draft.value?.lines[0]?.adults || 2,
+  children: draft.value?.lines[0]?.children ?? 0,
+  rooms: draft.value?.lines.reduce((total, line) => total + line.quantity, 0) || 1,
+})
+type Availability = Awaited<ReturnType<typeof checkAvailability>>
+const applied = ref<typeof search>()
+const quantities = ref<Record<number, number>>({})
+const inventory = ref<Record<number, Availability | null>>({})
+const searching = ref(false)
+const searchError = ref('')
+let searchVersion = 0
+const changed = computed(() => !applied.value || JSON.stringify(search) !== JSON.stringify(applied.value))
+const nights = computed(() => stayNights(search.start, search.end))
+const selectedCount = computed(() => Object.values(quantities.value).reduce((sum, value) => sum + value, 0))
+const remaining = (id: number) => inventory.value[id]?.remaining_units ?? 0
+const capacityFits = (room: Room) => room.max_adults >= search.adults && room.max_children >= search.children
+const eligibleRooms = computed(() => rooms.value.filter(capacityFits))
+const totalAvailable = computed(() => eligibleRooms.value.reduce((sum, room) => sum + remaining(room.id), 0))
+const hasAvailabilityFailure = computed(() => eligibleRooms.value.some(room => inventory.value[room.id] === null))
+const hasInventoryReview = computed(() => eligibleRooms.value.some(room => ['unreconciled', 'inventory_review'].includes(inventory.value[room.id]?.inventory_status || '')))
+const selection = computed(() => ({
+  check_in: search.start,
+  check_out: search.end,
+  lines: rooms.value.filter(room => quantities.value[room.id]).map(room => ({
+    accommodation_type: room.id, quantity: quantities.value[room.id]!,
+    adults: search.adults, children: search.children,
+  })),
+  extras: [] as string[],
+}))
+const { quote, quoting, quoteError, refreshQuote } = useLiveStayQuote(selection, {
+  enabled: () => !changed.value && !searching.value
+    && selectedCount.value <= search.rooms
+    && selection.value.lines.every(line => line.quantity <= remaining(line.accommodation_type)),
+})
+const money = (amount: string | number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(amount))
 
-const { data: rooms, pending } = await useAsyncData<Room[]>(
-  'public-rooms',
-  async () => {
+// check continuous availability for a snapshot of the dates and guest criteria.
+async function searchStays() {
+  const current = ++searchVersion
+  today.value = resortToday()
+  applied.value = undefined
+  searchError.value = ''
+  searching.value = false
+  if (!(nights.value >= 1 && nights.value <= 90) || search.start < today.value) {
+    searchError.value = 'Choose a check-in from today in Cambodia and a stay of 1 to 90 nights.'
+    return
+  }
+  const criteria = { ...search }
+  searching.value = true
+  const results = await Promise.all(rooms.value.map(async room => {
     try {
-      const res: any = await getRooms()
-      return Array.isArray(res) ? res : (res?.results || [])
+      const result = await checkAvailability(room.id, criteria.start, criteria.end)
+      return [room.id, result] as const
     } catch {
-      return []
+      return [room.id, null] as const
     }
-  },
-  { default: () => [] }
-)
-
-const { data: hero } = await useAsyncData('hero-rooms', async () => {
-  try {
-    return await getHeroByPage('rooms')
-  } catch {
-    return null
-  }
-})
-
-const toLocalIso = (d: Date) => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  }))
+  if (current !== searchVersion) return
+  inventory.value = Object.fromEntries(results)
+  applied.value = criteria
+  searching.value = false
+  if (selectedCount.value) void refreshQuote()
 }
 
-const addDaysIso = (isoDate: string, days: number) => {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  if (!y || !m || !d) return ''
-  return toLocalIso(new Date(y, m - 1, d + days))
-}
+// discard outstanding results as soon as a guest edits a criterion.
+watch(search, () => {
+  searchVersion++
+  searching.value = false
+  applied.value = undefined
+  searchError.value = ''
+}, { flush: 'sync' })
 
-const today = toLocalIso(new Date())
-const tomorrow = addDaysIso(today, 1)
-
-const searchForm = reactive({
-  checkIn: (route.query.checkIn as string) || today,
-  checkOut: (route.query.checkOut as string) || tomorrow,
-  guests: (route.query.guests as string) || '2 Adults',
+// keep checkout after check-in and inside the supported stay length.
+watch(() => search.start, (value) => {
+  const length = stayNights(value, search.end)
+  if (value && !(length >= 1 && length <= 90)) search.end = addStayDays(value, 1)
 })
 
-const addOns = [
-  { id: 'bbq', label: 'Mountain Sunset BBQ', price: 18 },
-  { id: 'breakfast', label: 'Morning Cloud Breakfast', price: 8 },
-  { id: 'fruit', label: 'Golden Milk Fruit Basket', price: 12 },
-  { id: 'romantic', label: 'Romantic Event Setup', price: 25 },
-]
+const canAdd = (room: Room) => !changed.value && !searching.value && capacityFits(room)
+  && (quantities.value[room.id] ?? 0) < remaining(room.id) && selectedCount.value < search.rooms
 
-const selectedAddOns = ref<string[]>([])
-
-const toggleAddOn = (id: string) => {
-  if (selectedAddOns.value.includes(id)) {
-    selectedAddOns.value = selectedAddOns.value.filter((item) => item !== id)
-  } else {
-    selectedAddOns.value.push(id)
+// only replace the cart stay after the backend accepts every selected unit and guest count.
+async function adjust(room: Room, change: number) {
+  const next = (quantities.value[room.id] ?? 0) + change
+  if (next < 0 || (change > 0 && !canAdd(room))) return
+  quantities.value[room.id] = next
+  if (!selectedCount.value) {
+    replaceStays([])
+    draft.value = null
+    return
   }
+  if (changed.value || searching.value) return
+  const priced = await refreshQuote()
+  if (priced && quote.value?.quote_token === priced.quote_token) saveSelection(priced)
 }
 
-const filterTabs = computed(() => {
-  const tabs: Array<{ key: string; label: string }> = [{ key: 'all', label: 'All Rooms' }]
-  const seen = new Set<string>()
-  for (const room of rooms.value) {
-    const raw = String((room as any).category || room.bed_type || '').trim()
-    if (!raw) continue
-    const key = raw.toLowerCase()
-    if (!seen.has(key)) {
-      seen.add(key)
-      tabs.push({ key, label: raw })
-    }
-  }
-  if (tabs.length === 1) {
-    tabs.push(
-      { key: 'camping', label: 'Camping' },
-      { key: 'suite', label: 'Suites & Villas' }
-    )
-  }
-  return tabs
-})
-
-const filteredRooms = computed(() => {
-  if (activeFilter.value === 'all') return rooms.value
-  return rooms.value.filter((room) => {
-    const hay = `${room.name || ''} ${room.bed_type || ''} ${(room as any).category || ''}`.toLowerCase()
-    return hay.includes(activeFilter.value)
-  })
-})
-
-const activeDateRoom = computed(
-  () => rooms.value.find((r) => r.id === datePickerRoomId.value) ?? null
-)
-
-const calcNights = (checkIn: string, checkOut: string): number => {
-  if (!checkIn || !checkOut) return 0
-  const start = new Date(`${checkIn}T00:00:00`)
-  const end = new Date(`${checkOut}T00:00:00`)
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0
-  const diff = Math.round((end.getTime() - start.getTime()) / 86400000)
-  return diff > 0 ? diff : 0
+// save the backend-priced room lines and leave the dining cart untouched.
+function saveSelection(priced: StayQuote) {
+  if (changed.value || searching.value || quote.value?.quote_token !== priced.quote_token) return
+  const { check_in, check_out, lines } = selection.value
+  replaceStays(priced.lines.map(line => ({
+    id: `stay-${line.accommodation_type}`,
+    name: line.name,
+    itemType: 'stay',
+    price: Number(line.nightly_rate),
+    quantity: line.quantity,
+    adults: line.adults,
+    children: line.children,
+    checkIn: check_in,
+    checkOut: check_out,
+    nights: priced.nights,
+  })))
+  draft.value = { ...selection.value, lines: lines.map(line => ({ ...line })) }
 }
 
-const selectedNights = computed(() =>
-  calcNights(searchForm.checkIn, searchForm.checkOut)
-)
+const hasUnsavedStay = computed(() => {
+  const { check_in, check_out, lines } = selection.value
+  return stayItems.value.length !== lines.length || lines.some(line =>
+    !stayItems.value.some(item => String(item.id) === `stay-${line.accommodation_type}`
+      && item.quantity === line.quantity && item.checkIn === check_in && item.checkOut === check_out
+      && item.adults === line.adults && item.children === line.children))
+})
+const selectionTooLarge = computed(() => selectedCount.value > search.rooms || selection.value.lines.some(line =>
+  line.quantity > remaining(line.accommodation_type)))
 
-watch(
-  () => searchForm.checkIn,
-  (newIn) => {
-    if (!newIn) return
-    if (!searchForm.checkOut || searchForm.checkOut <= newIn) {
-      searchForm.checkOut = addDaysIso(newIn, 1)
-    }
-  }
-)
-
-const getStayCartId = (room: Room) => `stay-${room.id}`
-
-const getMaxRoomUnits = (room: Room) =>
-  Math.max(1, Number(room.total_rooms) || 20)
-
-const findRoomCartEntry = (room: Room) => {
-  const stayId = getStayCartId(room)
-  return (
-    cartItems.value.find(
-      (i: any) =>
-        i.id === stayId &&
-        i.checkIn === searchForm.checkIn &&
-        i.checkOut === searchForm.checkOut
-    ) || cartItems.value.find((i: any) => i.id === stayId)
+function restoreQuantities() {
+  quantities.value = Object.fromEntries(
+    stayItems.value.map(item => [Number(String(item.id).replace(/^stay-/, '')), item.quantity]),
   )
 }
 
-const getRoomCartQty = (room: Room) =>
-  cartItems.value
-    .filter((i: any) => i.id === getStayCartId(room))
-    .reduce((sum: number, i: any) => sum + (Number(i.quantity) || 0), 0)
+watch(() => JSON.stringify(stayItems.value.map(item => [item.id, item.quantity])), restoreQuantities)
 
-const flashRoomAdded = (roomId: number | string) => {
-  addedRoomId.value = roomId
-  if (addedTimer) clearTimeout(addedTimer)
-  addedTimer = setTimeout(() => {
-    addedRoomId.value = null
-  }, 900)
-}
-
-const openCartDateCheck = (room: Room) => {
-  cardDateError.value = ''
-  if (!searchForm.checkIn) searchForm.checkIn = today
-  if (!searchForm.checkOut || searchForm.checkOut <= searchForm.checkIn) {
-    searchForm.checkOut = addDaysIso(searchForm.checkIn, 1)
-  }
-  datePickerRoomId.value = room.id
-}
-
-const closeDatePopup = () => {
-  datePickerRoomId.value = null
-  cardDateError.value = ''
-}
-
-const confirmAddRoomToCart = (room: Room) => {
-  cardDateError.value = ''
-
-  if (!searchForm.checkIn) {
-    cardDateError.value = 'Please select a Check-In date.'
-    return
-  }
-  if (searchForm.checkIn < today) {
-    cardDateError.value = 'Check-In date cannot be earlier than today.'
-    return
-  }
-  const nights = calcNights(searchForm.checkIn, searchForm.checkOut)
-  if (!searchForm.checkOut || nights < 1) {
-    cardDateError.value = 'Check-Out date must be after Check-In.'
-    return
-  }
-
-  const maxUnits = getMaxRoomUnits(room)
-  if (getRoomCartQty(room) >= maxUnits) {
-    cardDateError.value = `Only ${maxUnits} unit(s) available for ${room.name}.`
-    return
-  }
-
-  addItem({
-    id: getStayCartId(room),
-    name: room.name,
-    price: Number(room.price_per_night),
-    image: room.cover_image || '/picture/cam2.jpg',
-    itemType: 'stay',
-    unitLabel: '/ night',
-    checkIn: searchForm.checkIn,
-    checkOut: searchForm.checkOut,
-    nights,
-  })
-
-  datePickerRoomId.value = null
-  flashRoomAdded(room.id)
-}
-
-const setRoomCartQty = (room: Room, nextQty: number) => {
-  const cartApi = cart as Record<string, any>
-  const maxUnits = getMaxRoomUnits(room)
-  const safeQty = Math.min(maxUnits, Math.floor(Number(nextQty) || 0))
-  const stayId = getStayCartId(room)
-  const existing: any = findRoomCartEntry(room)
-
-  if (safeQty <= 0) {
-    if (!existing) return
-    if (typeof cartApi.removeItem === 'function') {
-      cartApi.removeItem(existing.id, 'stay')
-    } else if (typeof cartApi.updateQuantity === 'function') {
-      cartApi.updateQuantity(existing.id, 0, 'stay')
-    } else {
-      cartItems.value = cartItems.value.filter((i: any) => i.id !== stayId)
-    }
-    return
-  }
-
-  if (!existing) {
-    openCartDateCheck(room)
-    return
-  }
-
-  if (typeof cartApi.updateQuantity === 'function') {
-    cartApi.updateQuantity(existing.id, safeQty, 'stay')
-  } else if (typeof cartApi.setQuantity === 'function') {
-    cartApi.setQuantity(existing.id, safeQty, 'stay')
-  } else {
-    existing.quantity = safeQty
-  }
-}
-
-const incrementRoomQty = (room: Room) => {
-  const current = getRoomCartQty(room)
-  if (current === 0) {
-    openCartDateCheck(room)
-    return
-  }
-  setRoomCartQty(room, current + 1)
-}
-
-const decrementRoomQty = (room: Room) => {
-  const current = getRoomCartQty(room)
-  setRoomCartQty(room, current - 1)
-}
-
-const handleRoomQtyInput = (room: Room, event: Event) => {
-  const input = event.target as HTMLInputElement
-  const parsed = Number.parseInt(input.value, 10)
-
-  if (Number.isNaN(parsed) || parsed <= 0) {
-    setRoomCartQty(room, 0)
-    return
-  }
-
-  const clamped = Math.min(getMaxRoomUnits(room), parsed)
-  input.value = String(clamped)
-  setRoomCartQty(room, clamped)
-}
-
-const handleCheckAvailability = () => {
-  router.push({
-    path: '/booking',
-    query: {
-      checkIn: searchForm.checkIn,
-      checkOut: searchForm.checkOut,
-      guests: searchForm.guests,
-      ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {}),
-    },
-  })
-}
-
-const getRoomBookingLink = (room: Room) => ({
-  path: '/booking',
-  query: {
-    room: room.name,
-    checkIn: searchForm.checkIn,
-    checkOut: searchForm.checkOut,
-    guests: searchForm.guests,
-    ...(selectedAddOns.value.length ? { addons: selectedAddOns.value.join(',') } : {}),
-  },
-})
-
-const formatRoomMeta = (room: Room) => {
-  const parts: string[] = []
-  if (room.bed_type) parts.push(room.bed_type)
-  const totalGuests = (room.max_adults || 0) + (room.max_children || 0)
-  if (totalGuests > 0) parts.push(`${totalGuests} Guests`)
-  if (room.size_sqm) parts.push(`${room.size_sqm} m²`)
-  return parts.join(' • ')
-}
-
+// restore dates and guests from saved rooms, then check the resort's current inventory.
 onMounted(() => {
   initCart()
+  const savedStay = stayItems.value[0]
+  const savedStart = savedStay?.checkIn || search.start
+  search.start = savedStart >= today.value && addStayDays(savedStart, 1) ? savedStart : today.value
+  const savedEnd = savedStay?.checkOut || search.end
+  const length = stayNights(search.start, savedEnd)
+  search.end = length >= 1 && length <= 90 ? savedEnd : addStayDays(search.start, 1)
+  if (savedStay) {
+    search.adults = savedStay.adults ?? search.adults
+    search.children = savedStay.children ?? search.children
+    search.rooms = Math.min(20, stayItems.value.reduce((total, item) => total + item.quantity, 0))
+    restoreQuantities()
+  }
+  void searchStays()
 })
+onBeforeUnmount(() => { searchVersion++ })
+watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchStays() })
 
-onBeforeUnmount(() => {
-  if (addedTimer) clearTimeout(addedTimer)
-})
+function roomStatus(room: Room) {
+  if (!capacityFits(room)) return 'Exceeds the guest capacity per room'
+  if (searching.value) return 'Checking the full stay...'
+  if (changed.value) return 'Search to check availability'
+  const result = inventory.value[room.id]
+  if (!result) return 'Availability could not be checked'
+  if (result.inventory_status === 'unreconciled' || result.inventory_status === 'inventory_review') return 'Inventory needs staff review'
+  if (remaining(room.id) === 0) return 'No rooms free for the full stay'
+  return `${remaining(room.id)} ${remaining(room.id) === 1 ? 'room' : 'rooms'} available for the full stay`
+}
 </script>
 
 <template>
-  <div class="min-h-screen bg-white font-['Inter',sans-serif] text-neutral-900">
-    <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+  <section id="accommodations" class="bg-white px-4 pb-24 pt-12 font-['Inter',sans-serif] text-neutral-900 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-7xl">
       <!-- Our Rooms Section Header -->
       <div class="mb-10 text-center">
         <p class="mb-2 font-['Cinzel'] text-xs uppercase tracking-[0.28em] text-[#C8A45D]">
@@ -331,261 +197,91 @@ onBeforeUnmount(() => {
           {{ hero?.title || 'Our Rooms' }}
         </h2>
 
-        <!-- Category Pill Filter Bar -->
-        <!-- <div class="mt-8 flex flex-wrap justify-center gap-2.5">
-          <button
-            v-for="tab in filterTabs"
-            :key="tab.key"
-            type="button"
-            @click="activeFilter = tab.key"
-            :class="[
-              'rounded-full px-5 py-2 text-xs font-semibold uppercase tracking-wider transition cursor-pointer',
-              activeFilter === tab.key
-                ? 'bg-[#17362D] text-[#D4AF37] shadow-sm'
-                : 'border border-neutral-300 bg-white text-neutral-700 hover:border-[#17362D] hover:text-[#17362D]'
-            ]"
-          >
-            {{ tab.label }}
+      </div>
+      <form aria-label="Search accommodations" class="mb-8 rounded-3xl border border-[#17362D]/15 bg-[#FAF9F6] p-4 shadow-sm sm:p-5" @submit.prevent="searchStays">
+        <div class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_auto]">
+          <div>
+            <p class="mb-1 text-sm font-medium text-[#17362D]">Check-in</p>
+            <ResortDatePicker v-model="search.start" label="Check-in" :min-date="today" :reference-date="today" :range-start="search.start" :range-end="search.end" />
+          </div>
+          <div>
+            <p class="mb-1 text-sm font-medium text-[#17362D]">Check-out</p>
+            <ResortDatePicker v-model="search.end" label="Check-out" :disabled="!addStayDays(search.start, 1)" :min-date="addStayDays(search.start, 1)" :max-date="addStayDays(search.start, 90)" :reference-date="today" :range-start="search.start" :range-end="search.end" />
+          </div>
+          <div>
+            <p class="mb-1 text-sm font-medium text-[#17362D]">Guests and rooms</p>
+            <StayPartyPicker v-model:adults="search.adults" v-model:children="search.children" v-model:rooms="search.rooms" />
+          </div>
+          <button type="submit" :disabled="searching || pending" class="inline-flex items-center justify-center gap-2 rounded-full bg-[#17362D] px-6 py-3 text-sm font-semibold text-white motion-safe:transition-colors hover:bg-[#244D40] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
+            {{ searching ? 'Searching?' : 'Search stays' }}
           </button>
-        </div> -->
-      </div>
+        </div>
+        <p class="mt-3 text-sm text-[#17362D]/80" aria-live="polite">{{ nights >= 1 && nights <= 90 ? `${nights} ${nights === 1 ? 'night' : 'nights'}` : 'Select your stay dates' }} &middot; Cambodia time</p>
+        <p v-if="searchError" role="alert" class="mt-2 text-sm text-red-800">{{ searchError }}</p>
+      </form>
 
-      <!-- Loading Skeleton -->
-      <div v-if="pending" class="grid gap-6 md:grid-cols-3">
-        <div
-          v-for="n in 3"
-          :key="n"
-          class="h-[340px] animate-pulse rounded-3xl bg-white/70 shadow-sm"
-        />
-      </div>
-
-      <!-- 3-Column Accommodations Grid -->
-      <div v-else-if="filteredRooms.length" class="grid gap-6 md:grid-cols-3">
-        <div
-          v-for="room in filteredRooms"
-          :key="room.id"
-          class="group flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_12px_32px_-12px_rgba(23,54,45,0.16)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-12px_rgba(23,54,45,0.22)]"
-        >
-          <NuxtLink
-            :to="room.slug ? `/rooms/${room.slug}` : getRoomBookingLink(room)"
-            class="relative block aspect-[4/3] w-full overflow-hidden bg-neutral-100"
-          >
-            <img
-              :src="room.cover_image || '/picture/cam2.jpg'"
-              :alt="room.name"
-              class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            />
-          </NuxtLink>
-
-          <div class="flex flex-1 flex-col justify-between p-6">
-            <div>
-              <NuxtLink
-                :to="room.slug ? `/rooms/${room.slug}` : getRoomBookingLink(room)"
-                class="block font-['Cinzel'] text-2xl font-medium leading-snug text-neutral-900 transition hover:text-[#17362D]"
-              >
-                {{ room.name }} — ${{ Number(room.price_per_night) }}/night
-              </NuxtLink>
-
-              <p
-                v-if="formatRoomMeta(room)"
-                class="mt-2 text-xs text-neutral-500"
-              >
-                {{ formatRoomMeta(room) }}
-              </p>
-            </div>
-
-            <div class="mt-5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-4">
-              <NuxtLink
-                v-if="room.slug"
-                :to="`/rooms/${room.slug}`"
-                class="text-xs font-medium text-neutral-600 transition hover:text-[#17362D]"
-              >
-                View Details →
-              </NuxtLink>
-              <span v-else class="text-xs text-neutral-400">Available</span>
-
-              <div class="flex items-center gap-2 shrink-0">
-                <!-- Room Quantity Number Stepper (shows once room is in cart) -->
-                <div
-                  v-if="getRoomCartQty(room) > 0"
-                  class="flex items-center rounded-full border border-[#17362D]/20 bg-[#FAF9F6] p-0.5"
-                >
-                  <button
-                    type="button"
-                    :aria-label="`Decrease rooms for ${room.name}`"
-                    @click="decrementRoomQty(room)"
-                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-sm font-bold text-[#17362D] transition hover:bg-[#17362D]/10"
-                  >
-                    −
-                  </button>
-
-                  <input
-                    type="number"
-                    min="0"
-                    :max="getMaxRoomUnits(room)"
-                    inputmode="numeric"
-                    :value="getRoomCartQty(room)"
-                    :aria-label="`Number of rooms for ${room.name}`"
-                    @change="handleRoomQtyInput(room, $event)"
-                    class="w-10 bg-transparent text-center text-xs font-bold text-[#17362D] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  >
-
-                  <button
-                    type="button"
-                    :aria-label="`Increase rooms for ${room.name}`"
-                    :disabled="getRoomCartQty(room) >= getMaxRoomUnits(room)"
-                    @click="incrementRoomQty(room)"
-                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-sm font-bold text-[#17362D] transition hover:bg-[#17362D]/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    +
-                  </button>
+      <div class="grid gap-8">
+        <div aria-live="polite" :aria-busy="searching || pending">
+          <div v-if="!searching && !pending && !error && rooms.length" class="mb-5 text-sm text-[#17362D]">
+            <p v-if="changed && !searchError">Search stays to check your updated dates and guests.</p>
+            <template v-else-if="!changed">
+              <p v-if="!eligibleRooms.length">No accommodation fits this guest count per room. Adjust guests per room or increase your room count and distribute your party.</p>
+              <p v-else-if="totalAvailable">{{ totalAvailable }} {{ totalAvailable === 1 ? 'room' : 'rooms' }} confirmed free for the full stay<span v-if="totalAvailable < search.rooms">. You requested {{ search.rooms }}.</span><span v-else>.</span></p>
+              <p v-else-if="!hasInventoryReview && !hasAvailabilityFailure">No rooms are free for the full stay. Try different dates.</p>
+              <p v-if="hasInventoryReview" class="mt-1">Some accommodation inventory needs staff review before it can be booked.</p>
+              <p v-if="hasAvailabilityFailure" class="mt-1">Some availability checks failed. <button type="button" class="underline" @click="searchStays">Try again</button></p>
+            </template>
+          </div>
+          <div v-if="error" role="alert" class="rounded-2xl bg-white p-5">
+            Rooms could not be loaded. <button type="button" class="underline" @click="refresh()">Try again</button>
+          </div>
+          <p v-else-if="pending" class="rounded-2xl bg-white p-5">Loading accommodations…</p>
+          <p v-else-if="!rooms.length" class="rounded-2xl bg-white p-5">No accommodations are currently listed.</p>
+          <div v-else class="grid gap-6 md:grid-cols-3">
+            <article v-for="room in rooms" :key="room.slug" class="flex min-w-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_12px_32px_-12px_rgba(23,54,45,0.16)] motion-safe:transition-shadow hover:shadow-[0_18px_40px_-12px_rgba(23,54,45,0.22)]">
+              <RoomPhotoGallery :room="room" :sizes="roomImageSizes" />
+              <div class="flex flex-1 flex-col p-6">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 class="font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
+                  <p class="text-sm"><strong>{{ money((!changed && inventory[room.id]?.nightly_rate) || room.price_per_night) }}</strong> / night<span v-if="changed || !inventory[room.id]?.nightly_rate" class="block text-xs text-neutral-600">Listed rate</span></p>
                 </div>
-
-                <!-- Add to Cart Button (opens date check when qty is 0) -->
-                <button
-                  v-else
-                  type="button"
-                  @click="openCartDateCheck(room)"
-                  :class="[
-                    'cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
-                    addedRoomId === room.id
-                      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#17362D]'
-                      : 'border-[#17362D]/25 bg-[#FAF9F6] text-[#17362D] hover:border-[#17362D] hover:bg-white',
-                  ]"
-                >
-                  {{ addedRoomId === room.id ? '✓ Added' : '+ Add to Cart' }}
-                </button>
-
-                <!-- Book Now Button -->
-                <NuxtLink
-                  :to="getRoomBookingLink(room)"
-                  class="rounded-full bg-[#17362D] px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shadow-xs transition hover:bg-[#1f473b]"
-                >
-                  Book Now
-                </NuxtLink>
+                <p class="mt-2 text-sm text-neutral-700">{{ room.max_adults }} adults · {{ room.max_children }} children<span v-if="room.bed_type"> · {{ room.bed_type }}</span></p>
+                <details v-if="room.amenities?.length" class="mt-3 text-sm">
+                  <summary class="cursor-pointer font-medium">Amenities</summary>
+                  <ul class="mt-2 list-disc space-y-1 pl-5 text-neutral-700"><li v-for="amenity in room.amenities" :key="amenity">{{ amenity }}</li></ul>
+                </details>
+                <div class="mt-auto pt-4">
+                  <p class="text-sm" :class="!changed && !remaining(room.id) ? 'text-amber-900' : 'text-[#17362D]'">{{ roomStatus(room) }}</p>
+                  <div class="mt-3 flex items-center justify-between gap-3 border-t border-[#17362D]/10 pt-3">
+                    <span class="text-sm font-medium">{{ quantities[room.id] ? 'Rooms selected' : 'Add room' }}</span>
+                    <div class="flex items-center gap-3">
+                      <button type="button" :aria-label="`Remove one ${room.name} room`" :disabled="!quantities[room.id]" class="size-10 rounded-full border border-[#17362D]/30 disabled:opacity-40" @click="adjust(room, -1)">−</button>
+                      <output class="min-w-4 text-center">{{ quantities[room.id] ?? 0 }}</output>
+                      <button type="button" :aria-label="`Add one ${room.name} room`" :disabled="!canAdd(room)" class="size-10 rounded-full bg-[#17362D] text-white disabled:opacity-40" @click="adjust(room, 1)">+</button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
+            </article>
           </div>
         </div>
-      </div>
-
-      <p v-else class="py-16 text-center text-neutral-500">
-        No rooms available in this category right now.
-      </p>
-
-
-    </section>
-
-    <!-- Check Date Popup Modal (Using ResortDatePicker Calendar) -->
-    <transition name="modal-fade">
-      <div
-        v-if="activeDateRoom"
-        class="fixed inset-0 z-[1100] flex items-center justify-center bg-[#0B1518]/60 p-4 backdrop-blur-sm"
-        @click.self="closeDatePopup"
-      >
-        <div class="w-full max-w-lg rounded-3xl border border-neutral-200/80 bg-[#FAF9F6] p-6 shadow-2xl sm:p-7">
-          <!-- Modal Header -->
-          <div class="flex items-start justify-between gap-4 border-b border-neutral-200/80 pb-4">
-            <div class="flex items-center gap-3.5">
-              <img
-                :src="activeDateRoom.cover_image || '/picture/cam2.jpg'"
-                :alt="activeDateRoom.name"
-                class="h-14 w-16 rounded-xl object-cover bg-neutral-200"
-              />
-              <div>
-                <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.22em] text-[#C8A45D]">
-                  Select Stay Dates
-                </p>
-                <h3 class="font-['Cinzel'] text-lg font-semibold text-[#17362D]">
-                  {{ activeDateRoom.name }}
-                </h3>
-                <p class="text-xs text-neutral-500">
-                  ${{ Number(activeDateRoom.price_per_night) }} / night
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              aria-label="Close popup"
-              @click="closeDatePopup"
-              class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-neutral-400 transition hover:bg-neutral-200/70 hover:text-neutral-800"
-            >
-              ✕
-            </button>
+        <div v-if="selectedCount && !changed" class="border-t border-[#17362D]/15 py-3 text-sm text-[#17362D]">
+          <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+            <p><strong class="font-semibold">{{ selectedCount }} of {{ search.rooms }} rooms selected</strong>
+              <span class="ml-1 text-[#17362D]/75">&middot; {{ selectedCount * (search.adults + search.children) }} {{ selectedCount * (search.adults + search.children) === 1 ? 'guest' : 'guests' }}</span>
+            </p>
+            <p v-if="quote && !selectionTooLarge && !quoting && !quoteError" class="flex flex-wrap items-baseline gap-x-2">
+              <span class="text-[#17362D]/75">{{ quote.nights }} {{ quote.nights === 1 ? 'night' : 'nights' }}</span>
+              <strong class="font-semibold tabular-nums">Total {{ money(quote.total) }}</strong>
+            </p>
           </div>
-
-          <!-- ResortDatePicker Calendar Inputs -->
-          <div class="mt-5 grid gap-4 sm:grid-cols-2">
-            <div class="relative z-20">
-              <label class="mb-1.5 block text-xs font-medium tracking-wide text-neutral-700">
-                Check In
-              </label>
-              <ResortDatePicker
-                v-model="searchForm.checkIn"
-                placeholder="Select check-in date"
-                :min-date="today"
-              />
-            </div>
-
-            <div class="relative z-10">
-              <label class="mb-1.5 block text-xs font-medium tracking-wide text-neutral-700">
-                Check Out
-              </label>
-              <ResortDatePicker
-                v-model="searchForm.checkOut"
-                placeholder="Select check-out date"
-                :min-date="searchForm.checkIn || tomorrow"
-                align="right"
-              />
-            </div>
-          </div>
-
-          <p v-if="cardDateError" class="mt-3 text-xs font-medium text-red-600">
-            {{ cardDateError }}
-          </p>
-
-          <!-- Footer Summary & Confirm Button -->
-          <div class="mt-6 flex items-center justify-between gap-4 border-t border-neutral-200/80 pt-5">
-            <div>
-              <p class="text-xs text-neutral-500">
-                {{ selectedNights }} night{{ selectedNights !== 1 ? 's' : '' }}
-              </p>
-              <p class="font-['Cinzel'] text-2xl font-semibold text-[#17362D]">
-                ${{ (selectedNights * Number(activeDateRoom.price_per_night)).toFixed(0) }}
-              </p>
-            </div>
-
-            <div class="flex items-center gap-2.5">
-              <button
-                type="button"
-                @click="closeDatePopup"
-                class="cursor-pointer rounded-full border border-neutral-300 bg-white px-5 py-2.5 text-xs font-semibold text-neutral-700 transition hover:border-neutral-400"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                @click="confirmAddRoomToCart(activeDateRoom)"
-                class="cursor-pointer rounded-full bg-[#17362D] px-6 py-2.5 text-xs font-semibold text-[#D4AF37] shadow-md transition hover:bg-[#1f473b]"
-              >
-                Confirm &amp; Add
-              </button>
-            </div>
-          </div>
+          <p v-if="selectionTooLarge" role="status" class="mt-2">Reduce or remove unavailable room selections to update your cart.</p>
+          <p v-else-if="quoting" role="status" class="mt-2">Checking prices and availability&hellip;</p>
+          <p v-else-if="quoteError" role="alert" class="mt-2 text-red-800">{{ quoteError }} <button type="button" class="underline" @click="refreshQuote()">Retry quote</button></p>
+          <button v-if="hasUnsavedStay && quote && !selectionTooLarge" type="button" class="mt-3 min-h-11 rounded-md bg-[#17362D] px-4 text-white" @click="saveSelection(quote)">Update rooms in cart</button>
         </div>
       </div>
-    </transition>
-  </div>
+    </div>
+  </section>
 </template>
-
-<style scoped>
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-</style>

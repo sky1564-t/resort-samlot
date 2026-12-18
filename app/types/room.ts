@@ -1,5 +1,6 @@
 // app/types/room.ts
 export interface RoomImage {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   image: string
   caption: string
@@ -7,6 +8,7 @@ export interface RoomImage {
 }
 
 export interface Room {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   name: string
   slug: string

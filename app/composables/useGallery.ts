@@ -1,4 +1,7 @@
 // app/composables/useGallery.ts
+import galleryBundled from '~/assets/gallery-bundled.json'
+import type { GalleryVariant } from '~/types/gallery'
+
 export type GalleryCategory = 'all' | 'clouds' | 'orchards' | 'stays' | 'video'
 export type MediaCategory = Exclude<GalleryCategory, 'all' | 'video'>
 
@@ -8,10 +11,23 @@ export interface GalleryMediaItem {
   src: string
   title: string
   category?: MediaCategory
+  thumbnail?: string
+  variants?: GalleryVariant[]
+  poster?: string
+  unavailable?: boolean
 }
 
 const R2_URL = 'https://pub-0c542abde828459785e3d8da1a74270d.r2.dev'
-const MAX_CONCURRENT_PRELOADS = 4
+const mirroredImages = new Set(galleryBundled.images)
+const aliases: Record<string, string> = galleryBundled.aliases
+const bundledPosters: Record<string, string> = galleryBundled.posters
+
+export const GALLERY_TILE_SIZES = '(min-width: 1440px) 332px, (min-width: 1024px) calc((100vw - 112px) / 4), (min-width: 640px) calc((100vw - 64px) / 2), calc((100vw - 44px) / 2)'
+
+const getBundledThumbnail = (filename: string) => {
+  const localName = aliases[filename] || (mirroredImages.has(filename) ? filename : undefined)
+  return localName ? `/picture/${localName}` : undefined
+}
 
 export const GALLERY_FILTER_TABS: Array<{ value: GalleryCategory; label: string }> = [
   { value: 'all', label: 'All' },
@@ -34,6 +50,10 @@ const PINTEREST_RATIOS = [
 export const getPinterestAspectClass = (index: number): string =>
   PINTEREST_RATIOS[index % PINTEREST_RATIOS.length]!
 
+// keep an api item's identity when its playable url changes.
+export const galleryMediaKey = (item: GalleryMediaItem): string =>
+  item.id === undefined ? `bundled:${item.src}` : `api:${item.id}`
+
 const normalizeMediaUrl = (rawUrl: unknown): string => {
   if (!rawUrl || typeof rawUrl !== 'string') return ''
   let url = rawUrl.trim()
@@ -42,6 +62,7 @@ const normalizeMediaUrl = (rawUrl: unknown): string => {
   while (url.startsWith('http://https://')) url = url.replace('http://https://', 'https://')
 
   if (/^https?:\/\//i.test(url)) return url
+  if (/^\/(picture|video)\/[\w./-]+$/.test(url) && !url.split('/').includes('..')) return url
   const cleaned = url.replace(/^\/+/, '').replace(/^media\//i, '')
   return `${R2_URL}/${cleaned}`
 }
@@ -57,7 +78,7 @@ const isVideoSource = (url: string, explicitType?: unknown): boolean => {
   return /\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(url)
 }
 
-const stripQuery = (url: string) => url.split('?')[0]
+const stripQuery = (url: string) => url.split('?', 1)[0] ?? url
 
 const inferCategory = (title: string, rawCategory?: unknown): MediaCategory => {
   const text = `${String(rawCategory || '')} ${title}`.toLowerCase()
@@ -99,34 +120,16 @@ const generateSequentialImages = (start: number, end: number): GalleryMediaItem[
 const baseGallery: GalleryMediaItem[] = [
   ...specificMedia,
   ...generateSequentialImages(1, 35),
-]
-
-const preloadedUrls = new Set<string>()
-const preloadQueue: string[] = []
-let activePreloads = 0
-
-const flushPreloadQueue = () => {
-  if (!import.meta.client) return
-  while (activePreloads < MAX_CONCURRENT_PRELOADS && preloadQueue.length > 0) {
-    const src = preloadQueue.shift()!
-    if (preloadedUrls.has(src)) continue
-    preloadedUrls.add(src)
-    activePreloads++
-
-    const img = new Image()
-    img.decoding = 'async'
-    const finish = () => {
-      activePreloads = Math.max(0, activePreloads - 1)
-      flushPreloadQueue()
-    }
-    img.onload = finish
-    img.onerror = finish
-    img.src = src
-  }
-}
+].map(item => {
+  if (item.type === 'video') return { ...item, poster: bundledPosters[item.src] }
+  // only use local thumbnails for hosted photos verified against bundled originals.
+  const filename = item.src.slice(`${R2_URL}/image/`.length)
+  return { ...item, thumbnail: getBundledThumbnail(filename) }
+})
 
 export const useGallery = () => {
   const { getGallery } = useApi()
+  const { public: { localMediaOnly } } = useRuntimeConfig()
 
   const uploadedMedia = useState<GalleryMediaItem[]>('samlot-gallery-uploaded', () => [])
   const hasLoadedApi = useState<boolean>('samlot-gallery-loaded', () => false)
@@ -136,37 +139,25 @@ export const useGallery = () => {
     loadedMap.value[src] = true
   }
 
-  const allItems = computed<GalleryMediaItem[]>(() => {
-    const merged = [...uploadedMedia.value, ...baseGallery]
+  const gallerySlots = computed<GalleryMediaItem[]>(() => {
+    const merged = localMediaOnly ? uploadedMedia.value : [...uploadedMedia.value, ...baseGallery]
     const seen = new Set<string>()
     return merged.filter((item) => {
-      const key = `${item.type}:${stripQuery(item.src)}`
-      if (!item.src || seen.has(key)) return false
+      const key = item.unavailable ? galleryMediaKey(item) : `${item.type}:${stripQuery(item.src)}`
+      if (seen.has(key)) return false
       seen.add(key)
       return true
     })
   })
+  const allItems = computed(() => gallerySlots.value.filter(item => !item.unavailable))
 
-  const filterByCategory = (category: GalleryCategory) => {
-    if (category === 'all') return allItems.value
-    if (category === 'video') return allItems.value.filter((item) => item.type === 'video')
-    return allItems.value.filter(
+  const filterByCategory = (category: GalleryCategory, includeUnavailable = false) => {
+    const items = includeUnavailable ? gallerySlots.value : allItems.value
+    if (category === 'all') return items
+    if (category === 'video') return items.filter((item) => item.type === 'video')
+    return items.filter(
       (item) => (item.category ?? inferCategory(item.title)) === category
     )
-  }
-
-  const preloadImages = (items: GalleryMediaItem[], limit = 8) => {
-    if (!import.meta.client) return
-    for (const item of items.slice(0, limit)) {
-      if (
-        item.type === 'image' &&
-        !preloadedUrls.has(item.src) &&
-        !preloadQueue.includes(item.src)
-      ) {
-        preloadQueue.push(item.src)
-      }
-    }
-    flushPreloadQueue()
   }
 
   const fetchGallery = async (category?: string) => {
@@ -185,21 +176,32 @@ export const useGallery = () => {
           const rawSrc =
             row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
           const normalized = normalizeMediaUrl(rawSrc)
-          if (!normalized) return null
-
           const version = row?.updated_at || row?.created_at || row?.uploaded_at
           const type: 'image' | 'video' = isVideoSource(normalized, row?.type || row?.media_type)
             ? 'video'
             : 'image'
           const src = type === 'image' ? withCacheBust(normalized, version) : normalized
           const title = row?.title || row?.caption || `Resort Moment ${idx + 1}`
+          // reserve space for a video without giving it a source or a play control.
+          const unavailable = !normalized && type === 'video' && row?.id != null && Boolean(row.processing_status)
+          if (!normalized && !unavailable) return null
 
           return {
             id: row?.id ?? `api-${idx}`,
             type,
             src,
+            unavailable,
             title,
             category: inferCategory(title, row?.category),
+            thumbnail: type === 'image' && normalized.startsWith('/picture/')
+              ? getBundledThumbnail(normalized.slice('/picture/'.length))
+              : undefined,
+            variants: type === 'image' && row.processing_status === 'ready' && Array.isArray(row.variants)
+              ? row.variants
+              : undefined,
+            poster: type === 'video'
+              ? normalizeMediaUrl(row?.poster_url) || bundledPosters[stripQuery(src)]
+              : undefined,
           }
         })
         .filter((item: GalleryMediaItem | null): item is GalleryMediaItem => item !== null)
@@ -216,7 +218,6 @@ export const useGallery = () => {
     loadedMap,
     markLoaded,
     filterByCategory,
-    preloadImages,
     fetchGallery,
     loadGallery,
   }

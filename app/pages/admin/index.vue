@@ -14,22 +14,10 @@ useHead({
 })
 
 interface DashboardStatsResponse {
-  occupancy_rate?: number
-  today_checkins?: number
-  active_bookings?: number
-  monthly_revenue?: number
   total_bookings?: number
   pending_bookings?: number
   checked_in?: number
   total_revenue?: number
-  total_rooms?: number
-  unread_inquiries?: number
-  rooms_status?: {
-    available: number
-    occupied: number
-    cleaning: number
-    maintenance: number
-  }
   recent_bookings?: Array<{
     id: number
     booking_code: string
@@ -79,15 +67,6 @@ const { data: recentOrders, refresh: refreshOrders } = await useAsyncData<Custom
 
 const summary = computed(() => {
   const s = rawStats.value || {}
-  const activeBookings = s.active_bookings ?? s.total_bookings ?? 0
-  const todayCheckins = s.today_checkins ?? s.checked_in ?? 0
-  const monthlyRevenue = s.monthly_revenue ?? s.total_revenue ?? 0
-  const roomsStatus = s.rooms_status ?? {
-    available: s.total_rooms ?? 0,
-    occupied: todayCheckins,
-    cleaning: 0,
-    maintenance: 0,
-  }
   const recentBookings =
     s.recent_bookings && s.recent_bookings.length
       ? s.recent_bookings
@@ -103,11 +82,10 @@ const summary = computed(() => {
         }))
 
   return {
-    occupancy_rate: s.occupancy_rate ?? 0,
-    today_checkins: todayCheckins,
-    active_bookings: activeBookings,
-    monthly_revenue: monthlyRevenue,
-    rooms_status: roomsStatus,
+    pending_bookings: s.pending_bookings,
+    in_house_bookings: s.checked_in,
+    total_bookings: s.total_bookings,
+    booked_value: s.total_revenue,
     recent_bookings: recentBookings,
   }
 })
@@ -208,68 +186,44 @@ const statusBadge = (status: string) => {
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-3xl border border-[#17362D]/10 bg-white p-6 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
           <p class="font-['Cinzel'] text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
-            Occupancy Rate
+            Pending bookings
           </p>
           <p class="mt-2 font-['Cinzel'] text-3xl font-semibold text-[#17362D]">
-            {{ pending ? '...' : `${summary.occupancy_rate}%` }}
+            {{ pending ? '...' : summary.pending_bookings ?? '—' }}
           </p>
         </div>
 
         <div class="rounded-3xl border border-[#17362D]/10 bg-white p-6 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
           <p class="font-['Cinzel'] text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
-            Today's Check-ins
+            In-house reservations
           </p>
           <p class="mt-2 font-['Cinzel'] text-3xl font-semibold text-[#17362D]">
-            {{ pending ? '...' : summary.today_checkins }}
+            {{ pending ? '...' : summary.in_house_bookings ?? '—' }}
           </p>
         </div>
 
         <div class="rounded-3xl border border-[#17362D]/10 bg-white p-6 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
           <p class="font-['Cinzel'] text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
-            Active Bookings
+            Total bookings
           </p>
           <p class="mt-2 font-['Cinzel'] text-3xl font-semibold text-[#17362D]">
-            {{ pending ? '...' : summary.active_bookings }}
+            {{ pending ? '...' : summary.total_bookings ?? '—' }}
           </p>
         </div>
 
         <div class="rounded-3xl border border-[#17362D]/10 bg-white p-6 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
           <p class="font-['Cinzel'] text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
-            Monthly Revenue
+            Booked reservation value
           </p>
           <p class="mt-2 font-['Cinzel'] text-3xl font-semibold text-[#C8A45D]">
-            {{ pending ? '...' : `$${Number(summary.monthly_revenue).toLocaleString()}` }}
+            {{ pending ? '...' : summary.booked_value == null ? '—' : `$${Number(summary.booked_value).toLocaleString()}` }}
           </p>
         </div>
       </div>
 
-      <!-- Room Status Breakdown -->
-      <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div class="rounded-2xl border border-[#17362D]/15 bg-white p-4 shadow-xs">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-[#17362D]">Available</p>
-          <p class="mt-1 font-['Cinzel'] text-2xl font-semibold text-[#17362D]">
-            {{ summary.rooms_status.available }}
-          </p>
-        </div>
-        <div class="rounded-2xl border border-[#17362D]/15 bg-white p-4 shadow-xs">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-[#9E7C38]">Occupied</p>
-          <p class="mt-1 font-['Cinzel'] text-2xl font-semibold text-[#17362D]">
-            {{ summary.rooms_status.occupied }}
-          </p>
-        </div>
-        <div class="rounded-2xl border border-[#17362D]/15 bg-white p-4 shadow-xs">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-600">Cleaning</p>
-          <p class="mt-1 font-['Cinzel'] text-2xl font-semibold text-[#17362D]">
-            {{ summary.rooms_status.cleaning }}
-          </p>
-        </div>
-        <div class="rounded-2xl border border-[#17362D]/15 bg-white p-4 shadow-xs">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-red-700">Maintenance</p>
-          <p class="mt-1 font-['Cinzel'] text-2xl font-semibold text-[#17362D]">
-            {{ summary.rooms_status.maintenance }}
-          </p>
-        </div>
-      </div>
+      <NuxtLink to="/admin/reception" class="inline-block text-sm font-semibold underline underline-offset-4">
+        View reception and physical rooms
+      </NuxtLink>
 
       <!-- Recent Bookings Table -->
       <div class="overflow-hidden rounded-[2rem] border border-[#17362D]/10 bg-white shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
@@ -344,10 +298,10 @@ const statusBadge = (status: string) => {
         <div class="flex items-center justify-between border-b border-neutral-100 px-6 py-5">
           <div>
             <p class="font-['Cinzel'] text-[10px] uppercase tracking-[0.25em] text-[#9E7C38]">
-              Dining &amp; Orchard Orders
+              Dining &amp; orchard inquiries
             </p>
             <h3 class="mt-0.5 font-['Cinzel'] text-lg font-medium text-[#17362D]">
-              Customer Order Information
+              Recent inquiries
             </h3>
           </div>
           <NuxtLink

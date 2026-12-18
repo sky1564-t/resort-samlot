@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import type { FarmFeature } from '~/types/farm'
 
 useHead({
@@ -45,11 +46,13 @@ const { data: features, pending } = await useAsyncData<FarmFeature[]>(
         ]"
       >
         <div class="w-full md:w-3/5">
-          <img
+          <ResponsiveImage
             :src="item.image"
+            :variants="item.image_variants"
+            sizes="(min-width: 768px) 50vw, 100vw"
             :alt="item.title"
             class="w-full h-[300px] md:h-[400px] object-cover rounded-[2rem] shadow-sm"
-          >
+          />
         </div>
 
         <div

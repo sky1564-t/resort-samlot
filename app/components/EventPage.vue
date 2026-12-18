@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 useHead({
   title: 'Events & Celebrations | Samlot Diamond Resort'
 })
 
 interface ResortEvent {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   category: string
@@ -38,11 +40,13 @@ const { data: events, pending } = await useAsyncData<ResortEvent[]>(
   <div class="min-h-screen bg-[#F8F7F4] text-neutral-900">
     <!-- Hero -->
     <section class="relative h-[75vh] overflow-hidden bg-neutral-950">
-      <img
+      <ResponsiveImage
         :src="hero?.background_image || '/picture/22.jpg'"
+        :variants="hero?.image_variants"
+        sizes="100vw"
         :alt="hero?.title || 'Events & Celebrations'"
         class="absolute inset-0 h-full w-full object-cover opacity-80"
-      >
+      />
       <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/40 to-black/30" />
 
       <div class="relative flex h-full items-center justify-center px-6 text-center text-white">
@@ -76,11 +80,13 @@ const { data: events, pending } = await useAsyncData<ResortEvent[]>(
           ]"
         >
           <div class="h-72 w-full md:h-full">
-            <img
+            <ResponsiveImage
               :src="ev.image"
+              :variants="ev.image_variants"
+              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
               :alt="ev.title"
               class="h-full w-full object-cover"
-            >
+            />
           </div>
 
           <div class="flex flex-col justify-center p-8 md:p-12">

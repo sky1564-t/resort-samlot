@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import type { Booking, BookingPayload } from '~/types/booking'
 import type { Room } from '~/types/room'
+import { resortToday } from '~/utils/stayDates'
 
 definePageMeta({
   layout: 'admin',
@@ -14,6 +15,7 @@ useHead({
 })
 
 const {
+  client,
   getBookings,
   getRooms,
   createBooking,
@@ -22,13 +24,16 @@ const {
   checkOutBooking,
 } = useApi()
 
+const route = useRoute()
+const access = useAdminAccess()
+const linkedReference = computed(() => typeof route.query.reference === 'string' ? route.query.reference : '')
 const { data: bookings, pending, error, refresh } = await useAsyncData<Booking[]>(
   'admin-bookings',
   async () => {
-    const res: any = await getBookings()
+    const res: any = await getBookings(undefined, linkedReference.value)
     return Array.isArray(res) ? res : (res?.results || [])
   },
-  { default: () => [] }
+  { default: () => [], watch: [linkedReference] }
 )
 
 const { data: rooms } = await useAsyncData<Room[]>(
@@ -38,7 +43,8 @@ const { data: rooms } = await useAsyncData<Room[]>(
 )
 
 const activeStatus = ref<string>('all')
-const searchQuery = ref('')
+const searchQuery = ref(linkedReference.value)
+watch(linkedReference, reference => { searchQuery.value = reference })
 const actionLoadingId = ref<number | null>(null)
 
 const statusTabs = [
@@ -57,6 +63,15 @@ const getGuestFullName = (b: Booking) => {
 
 const getRoomLabel = (b: Booking) => {
   return b.accommodation_name || b.room_name || b.accommodation_type_name || '-'
+}
+
+const stayDateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const bookingCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+// format date-only stays without shifting them to the browser timezone.
+function formatStayDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : stayDateFormat.format(date)
 }
 
 const filteredBookings = computed(() => {
@@ -91,6 +106,12 @@ const statusBadge = (status: string) => {
   return map[status] || 'bg-neutral-100 text-neutral-700'
 }
 
+// show check-in only during the reserved stay in the resort timezone.
+function canCheckIn(booking: Booking) {
+  const today = resortToday()
+  return !!access.value?.can_manage_stays && ['pending', 'confirmed'].includes(booking.status) && booking.check_in <= today && today < booking.check_out
+}
+
 const handleCheckIn = async (booking: Booking) => {
   if (!confirm(`Check in ${getGuestFullName(booking)} (${booking.booking_code})?`)) return
   actionLoadingId.value = booking.id
@@ -118,6 +139,23 @@ const handleCheckOut = async (booking: Booking) => {
 }
 
 const selectedBooking = ref<Booking | null>(null)
+const cancellationError = ref('')
+
+// release the room through the reservation cancellation API.
+async function cancelBooking(booking: Booking) {
+  if (actionLoadingId.value !== null || !confirm('Cancel reservation ' + booking.booking_code + '?')) return
+  actionLoadingId.value = booking.id
+  cancellationError.value = ''
+  try {
+    selectedBooking.value = await client<Booking>('/bookings/' + booking.id + '/cancel/', { method: 'POST' })
+    await refresh()
+  } catch (cause) {
+    cancellationError.value = (cause as { data?: { detail?: string } }).data?.detail || 'Cancellation could not be completed.'
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
 
 const showCreateModal = ref(false)
 const creating = ref(false)
@@ -184,14 +222,14 @@ const verifyAvailability = async () => {
   availabilityMessage.value = 'Checking availability...'
   isAvailable.value = null
   try {
-    const res: any = await checkAvailability(
+    const res = await checkAvailability(
       newBooking.accommodation_type_id,
       newBooking.check_in,
       newBooking.check_out
     )
-    isAvailable.value = Boolean(res?.available ?? true)
+    isAvailable.value = res.available
     availabilityMessage.value = isAvailable.value
-      ? 'Room is available for these dates.'
+      ? `${res.remaining_units} ${res.remaining_units === 1 ? 'room' : 'rooms'} available for these dates.`
       : (res?.message || 'Selected room is not available for these dates.')
   } catch (err: any) {
     isAvailable.value = false
@@ -260,37 +298,14 @@ const inputClass =
 <template>
   <div class="min-h-screen bg-[#F7F5F0] px-4 py-8 sm:px-6 lg:px-8 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
     <div class="mx-auto max-w-7xl space-y-6">
-      <!-- Header -->
-      <header class="flex flex-col gap-4 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-xs sm:flex-row sm:items-end sm:justify-between sm:p-8">
-        <div>
-          <div class="mb-1.5 flex items-center gap-2.5">
-            <span class="h-px w-7 bg-[#C8A45D]" />
-            <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.28em] text-[#9E7C38]">
-              Samlot Diamond Resort Admin
-            </p>
-          </div>
-          <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D] sm:text-3xl">
-            Bookings &amp; Reservations
-          </h2>
-          <p class="mt-1 text-xs text-neutral-500">
-            Manage guest reservations, check-ins, check-outs, and walk-in bookings.
-          </p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            @click="refresh()"
-            class="cursor-pointer rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#17362D] transition hover:border-[#17362D] hover:bg-white"
-          >
-            Refresh
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="font-['Cinzel'] text-2xl font-semibold sm:text-3xl">Bookings &amp; reservations</h1>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <button type="button" :disabled="pending" class="min-h-10 rounded-md border border-[#17362D]/20 bg-white px-3 font-semibold hover:bg-[#F2F5F0] disabled:opacity-50" @click="refresh()">
+            {{ pending ? 'Refreshing...' : 'Refresh' }}
           </button>
-          <button
-            type="button"
-            @click="openCreateModal"
-            class="cursor-pointer rounded-full bg-[#17362D] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shadow-sm transition hover:bg-[#1f473b]"
-          >
-            + New Booking
+          <button v-if="access?.can_manage_stays" type="button" class="min-h-10 rounded-md bg-[#17362D] px-3 font-semibold text-white hover:bg-[#1f473b]" @click="openCreateModal">
+            New booking
           </button>
         </div>
       </header>
@@ -300,22 +315,23 @@ const inputClass =
         v-if="error"
         class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
       >
-        Failed to load bookings from <code class="font-mono text-xs">/bookings/</code>.
+        Bookings could not be loaded. <button type="button" class="font-semibold underline" @click="refresh()">Try again</button>
       </div>
 
       <!-- Filter Bar -->
-      <div class="flex flex-col gap-4 rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs md:flex-row md:items-center md:justify-between">
-        <div class="flex flex-wrap gap-2">
+      <div class="flex flex-col gap-3 rounded-xl border border-[#17362D]/15 bg-white p-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap gap-1" role="group" aria-label="Booking status">
           <button
             v-for="tab in statusTabs"
             :key="tab.key"
             type="button"
             @click="activeStatus = tab.key"
+            :aria-pressed="activeStatus === tab.key"
             :class="[
-              'cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider transition',
+              'min-h-9 rounded-md px-2.5 text-sm font-medium transition',
               activeStatus === tab.key
-                ? 'bg-[#17362D] text-[#D4AF37] shadow-xs'
-                : 'bg-[#FAF9F6] text-neutral-600 hover:text-[#17362D]',
+                ? 'bg-[#17362D] text-white'
+                : 'text-[#17362D]/85 hover:bg-[#F2F5F0]',
             ]"
           >
             {{ tab.label }}
@@ -323,99 +339,62 @@ const inputClass =
         </div>
 
         <div class="w-full md:w-72">
+          <NuxtLink v-if="linkedReference" to="/admin/bookings" class="text-sm underline">Show all bookings</NuxtLink>
           <input
             v-model="searchQuery"
             type="search"
-            placeholder="Search code, guest, room, phone..."
+            aria-label="Search bookings"
+            placeholder="Search bookings..."
             :class="inputClass"
           >
         </div>
       </div>
 
-      <!-- Bookings Table -->
-      <div class="overflow-hidden rounded-[2rem] border border-[#17362D]/10 bg-white shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
+      <div class="overflow-hidden rounded-xl border border-[#17362D]/15 bg-white">
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="border-b border-neutral-200/80 bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              <tr>
-                <th class="px-6 py-3.5">Code</th>
-                <th class="px-6 py-3.5">Guest</th>
-                <th class="px-6 py-3.5">Room</th>
-                <th class="px-6 py-3.5">Dates</th>
-                <th class="px-6 py-3.5">Guests</th>
-                <th class="px-6 py-3.5">Total</th>
-                <th class="px-6 py-3.5">Status</th>
-                <th class="px-6 py-3.5 text-right">Actions</th>
+          <table role="table" aria-label="Reservations" class="block w-full text-left text-sm xl:table">
+            <thead role="rowgroup" class="hidden border-b border-[#17362D]/10 bg-[#FAF9F6] text-xs font-semibold text-[#17362D]/75 xl:table-header-group">
+              <tr role="row">
+                <th scope="col" class="px-4 py-3">Guest and reference</th>
+                <th scope="col" class="px-4 py-3">Stay</th>
+                <th scope="col" class="px-4 py-3">Party</th>
+                <th scope="col" class="px-4 py-3 text-right">Total</th>
+                <th scope="col" class="px-4 py-3">Status</th>
+                <th scope="col" class="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-neutral-100">
-              <tr v-if="pending">
-                <td colspan="8" class="px-6 py-10 text-center text-neutral-400">
-                  Loading bookings...
+            <tbody role="rowgroup" class="block divide-y divide-[#17362D]/10 xl:table-row-group">
+              <tr v-if="pending || !filteredBookings.length" role="row" class="block xl:table-row">
+                <td colspan="6" role="cell" class="block px-4 py-10 text-center text-neutral-600 xl:table-cell">
+                  {{ pending ? 'Loading bookings...' : error ? 'Bookings are unavailable.' : 'No bookings match your filters.' }}
                 </td>
               </tr>
-
-              <tr v-else-if="!filteredBookings.length">
-                <td colspan="8" class="px-6 py-10 text-center text-neutral-400">
-                  No bookings match your filter.
+              <tr v-for="b in pending ? [] : filteredBookings" :key="b.id" role="row" class="grid grid-cols-2 items-start gap-x-3 gap-y-2 p-3 hover:bg-[#FAF9F6] sm:p-4 xl:table-row">
+                <td role="cell" class="col-span-2 min-w-0 xl:px-4 xl:py-3">
+                  <p class="break-words font-semibold">{{ getGuestFullName(b) }}</p>
+                  <p class="mt-0.5 break-words font-mono text-xs text-[#17362D]/80">{{ b.booking_code }}</p>
+                  <p v-if="b.phone || b.email" class="mt-0.5 break-words text-xs text-neutral-600">{{ b.phone || b.email }}</p>
                 </td>
-              </tr>
-
-              <tr
-                v-for="b in filteredBookings"
-                :key="b.id"
-                class="transition hover:bg-[#FAF9F6]/70"
-              >
-                <td class="px-6 py-3.5 font-mono text-xs font-semibold text-[#17362D]">
-                  {{ b.booking_code }}
+                <td role="cell" class="col-span-2 min-w-0 xl:px-4 xl:py-3">
+                  <p class="font-medium">{{ getRoomLabel(b) }}</p>
+                  <p class="mt-0.5 text-xs text-neutral-600"><time :datetime="b.check_in">{{ formatStayDate(b.check_in) }}</time> &ndash; <time :datetime="b.check_out">{{ formatStayDate(b.check_out) }}</time></p>
                 </td>
-                <td class="px-6 py-3.5">
-                  <p class="font-medium text-neutral-900">{{ getGuestFullName(b) }}</p>
-                  <p class="text-xs text-neutral-500">{{ b.phone || b.email }}</p>
+                <td role="cell" class="text-xs text-neutral-700 xl:px-4 xl:py-3">
+                  {{ b.adults }} {{ b.adults === 1 ? 'adult' : 'adults' }}<span v-if="b.children">, {{ b.children }} {{ b.children === 1 ? 'child' : 'children' }}</span>
                 </td>
-                <td class="px-6 py-3.5 text-neutral-700">{{ getRoomLabel(b) }}</td>
-                <td class="px-6 py-3.5 text-xs text-neutral-600">
-                  <div>In: {{ b.check_in }}</div>
-                  <div>Out: {{ b.check_out }}</div>
+                <td role="cell" class="text-right font-semibold tabular-nums xl:px-4 xl:py-3">
+                  <span class="mr-1 text-xs font-normal text-neutral-600 xl:hidden">Total</span>{{ bookingCurrency.format(Number(b.total_amount || 0)) }}
                 </td>
-                <td class="px-6 py-3.5 text-xs text-neutral-600">
-                  {{ b.adults }}A / {{ b.children }}C
-                </td>
-                <td class="px-6 py-3.5 font-semibold text-[#C8A45D]">
-                  ${{ Number(b.total_amount || 0).toLocaleString() }}
-                </td>
-                <td class="px-6 py-3.5">
-                  <span :class="['inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize', statusBadge(b.status)]">
-                    {{ b.status.replace('_', ' ') }}
+                <td role="cell" class="col-span-2 xl:px-4 xl:py-3">
+                  <span :class="['inline-block whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold', statusBadge(b.status)]">
+                    {{ statusTabs.find(tab => tab.key === b.status)?.label || b.status.replaceAll('_', ' ') }}
                   </span>
                 </td>
-                <td class="px-6 py-3.5 text-right">
-                  <div class="flex items-center justify-end gap-2">
-                    <button
-                      v-if="b.status === 'pending' || b.status === 'confirmed'"
-                      type="button"
-                      @click="handleCheckIn(b)"
-                      :disabled="actionLoadingId === b.id"
-                      class="cursor-pointer rounded-full bg-[#17362D] px-3 py-1 text-xs font-semibold text-[#D4AF37] transition hover:bg-[#1f473b] disabled:opacity-50"
-                    >
-                      Check In
-                    </button>
-                    <button
-                      v-if="b.status === 'checked_in'"
-                      type="button"
-                      @click="handleCheckOut(b)"
-                      :disabled="actionLoadingId === b.id"
-                      class="cursor-pointer rounded-full bg-[#D4AF37] px-3 py-1 text-xs font-semibold text-[#17362D] transition hover:bg-[#c89c2b] disabled:opacity-50"
-                    >
-                      Check Out
-                    </button>
-                    <button
-                      type="button"
-                      @click="selectedBooking = b"
-                      class="cursor-pointer rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-3 py-1 text-xs font-semibold text-[#17362D] transition hover:border-[#17362D] hover:bg-white"
-                    >
-                      Details
-                    </button>
+                <td role="cell" class="col-span-2 xl:px-4 xl:py-3">
+                  <div class="flex flex-wrap gap-2 xl:justify-end">
+                    <button v-if="canCheckIn(b)" type="button" :disabled="actionLoadingId === b.id" class="min-h-9 whitespace-nowrap rounded-md bg-[#17362D] px-2.5 text-xs font-semibold text-white hover:bg-[#1f473b] disabled:opacity-50" @click="handleCheckIn(b)">Check in</button>
+                    <button v-if="access?.can_manage_stays && b.status === 'checked_in'" type="button" :disabled="actionLoadingId === b.id" class="min-h-9 whitespace-nowrap rounded-md bg-[#17362D] px-2.5 text-xs font-semibold text-white hover:bg-[#1f473b] disabled:opacity-50" @click="handleCheckOut(b)">Check out</button>
+                    <button type="button" :aria-label="`Details for ${b.booking_code}`" class="min-h-9 rounded-md border border-[#17362D]/20 bg-white px-2.5 text-xs font-semibold hover:bg-[#F2F5F0]" @click="selectedBooking = b; cancellationError = ''">Details</button>
                   </div>
                 </td>
               </tr>
@@ -492,7 +471,12 @@ const inputClass =
           </div>
         </div>
 
-        <div class="mt-6 flex justify-end">
+        <p v-if="cancellationError" role="alert" class="mt-3 text-sm text-red-800">{{ cancellationError }}</p>
+        <p v-else-if="selectedBooking.status === 'cancelled'" role="status" class="mt-3 text-sm">Reservation cancelled.</p>
+        <div class="mt-6 flex flex-wrap justify-end gap-2">
+          <button v-if="access?.can_manage_stays && ['pending', 'confirmed'].includes(selectedBooking.status)"
+            type="button" :disabled="actionLoadingId !== null" class="min-h-10 rounded-md border border-red-200 px-3 text-sm font-semibold text-red-800 disabled:opacity-50"
+            @click="cancelBooking(selectedBooking)">Cancel reservation</button>
           <button
             type="button"
             @click="selectedBooking = null"

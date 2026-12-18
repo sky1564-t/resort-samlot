@@ -1,5 +1,6 @@
 // app/types/blog.ts
 export interface BlogPost {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   slug: string

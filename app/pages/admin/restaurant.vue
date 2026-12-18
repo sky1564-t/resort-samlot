@@ -76,17 +76,25 @@ const extractErrorMessage = (err: any, fallback: string): string => {
 }
 
 const {
-  getRestaurantItems,
+  client,
   createRestaurantItem,
   updateRestaurantItem,
   deleteRestaurantItem,
 } = useApi()
 
-const { data: items, pending, refresh } = await useAsyncData<RestaurantItem[]>(
+const { data: items, pending, refresh, error: loadError } = await useAsyncData<RestaurantItem[]>(
   'admin-restaurant',
   async () => {
-    const res: any = await getRestaurantItems()
-    return Array.isArray(res) ? res : (res?.results || [])
+    const menu: RestaurantItem[] = []
+    let page = 1
+    // use page numbers so searching covers the complete staff menu.
+    while (true) {
+      const result = await client<RestaurantItem[] | { results: RestaurantItem[]; next: string | null }>('/cms/restaurant/', { query: { page } })
+      if (Array.isArray(result)) return result
+      menu.push(...result.results)
+      if (!result.next) return menu
+      page++
+    }
   },
   { default: () => [] }
 )
@@ -108,7 +116,48 @@ const categoryLabelMap: Record<string, string> = Object.fromEntries(
 const formatCategory = (cat: string) =>
   categoryLabelMap[cat] || cat.replace(/_/g, ' ')
 
+const search = ref('')
+const categoryFilter = ref('')
+const availabilityFilter = ref('')
+const filtersOpen = ref(false)
+const filterId = useId()
+const failedImages = reactive(new Set<string>())
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+function itemStatus(item: RestaurantItem) {
+  if (!item.is_active) return 'Hidden'
+  if (item.availability === 'Seasonal') return 'Seasonal'
+  return item.availability === 'Available' ? 'Available' : 'Unavailable'
+}
+
+const statusTone: Record<ReturnType<typeof itemStatus>, string> = {
+  Available: 'bg-emerald-100 text-emerald-900',
+  Seasonal: 'bg-amber-100 text-amber-900',
+  Hidden: 'bg-slate-100 text-slate-700',
+  Unavailable: 'bg-slate-100 text-slate-700',
+}
+
+const visibleItems = computed(() => {
+  const query = search.value.toLocaleLowerCase()
+  return items.value.filter(item =>
+    (!categoryFilter.value || item.category === categoryFilter.value)
+    && (!availabilityFilter.value || itemStatus(item) === availabilityFilter.value)
+    && (!query || [item.name, item.description, formatCategory(item.category)].some(field => field?.toLocaleLowerCase().includes(query))),
+  )
+})
+
+function clearFilters() {
+  search.value = ''
+  categoryFilter.value = ''
+  availabilityFilter.value = ''
+}
+
 const showModal = ref(false)
+const menuDialog = ref<HTMLDialogElement>()
+watch(showModal, (open) => {
+  if (open) menuDialog.value?.showModal()
+  else menuDialog.value?.close()
+}, { flush: 'post' })
 const saving = ref(false)
 const deletingId = ref<number | null>(null)
 const editingId = ref<number | null>(null)
@@ -263,156 +312,106 @@ onBeforeUnmount(() => {
   revokePreviewUrl()
 })
 
+const updatingAvailability = ref<number>()
+// update the menu through the same endpoint used by the editor.
+async function changeAvailability(item: RestaurantItem) {
+  if (updatingAvailability.value !== undefined) return
+  updatingAvailability.value = item.id
+  pageError.value = ''
+  try {
+    const data = new FormData()
+    data.append('availability', item.availability === 'Available' ? 'Seasonal' : 'Available')
+    await updateRestaurantItem(item.id, data)
+    await refresh()
+  } catch (error) {
+    pageError.value = extractErrorMessage(error, 'Could not update menu availability.')
+  } finally {
+    updatingAvailability.value = undefined
+  }
+}
+
 const inputClass =
   'w-full rounded-xl border border-neutral-200/90 bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#17362D] focus:bg-white focus:ring-2 focus:ring-[#17362D]/15'
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F7F5F0] px-4 py-8 sm:px-6 lg:px-8 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
-    <div class="mx-auto max-w-7xl space-y-6">
-      <!-- Header -->
-      <header class="flex flex-wrap items-center justify-between gap-4 rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-xs sm:p-8">
-        <div>
-          <div class="mb-1.5 flex items-center gap-2.5">
-            <span class="h-px w-7 bg-[#C8A45D]" />
-            <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.28em] text-[#9E7C38]">
-              Samlot Diamond Resort Admin
-            </p>
-          </div>
-          <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D] sm:text-3xl">
-            Dining &amp; Orchards Menu
-          </h2>
-          <p class="mt-1 text-xs text-neutral-500">
-            Manage dining sets, orchard harvests, pricing, lead times, order info, and R2 photos.
-          </p>
-        </div>
+  <div class="space-y-5 text-[#17362D]">
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <h1 class="font-['Cinzel'] text-2xl font-semibold sm:text-3xl">Restaurant menu</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <NuxtLink to="/admin/kitchen" class="inline-flex min-h-10 items-center rounded-lg border border-[#17362D]/20 bg-white px-4 text-sm font-semibold hover:bg-[#F7F5EE]">Kitchen orders</NuxtLink>
+        <button type="button" class="min-h-10 rounded-lg bg-[#17362D] px-4 text-sm font-semibold text-white motion-safe:transition-colors hover:bg-[#24483d]" @click="openCreateModal">+ Add menu item</button>
+      </div>
+    </header>
 
-        <button
-          type="button"
-          @click="openCreateModal"
-          class="cursor-pointer rounded-full bg-[#17362D] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] shadow-sm transition hover:bg-[#1f473b]"
-        >
-          + Add Menu Item
+    <section aria-label="Menu filters" class="space-y-3 rounded-xl border border-[#17362D]/10 bg-[#F7F5EE] p-3 shadow-sm sm:p-4">
+      <div class="flex items-center gap-2">
+        <label class="min-w-0 flex-1">
+          <span class="sr-only">Search menu items</span>
+          <input v-model.trim="search" type="search" placeholder="Search menu items..." class="min-h-11 w-full rounded-full border border-[#17362D]/25 bg-transparent px-4 text-sm placeholder:text-[#17362D]/55 focus-visible:outline focus-visible:outline-[#17362D]">
+        </label>
+        <button type="button" :aria-expanded="filtersOpen" :aria-controls="filterId" class="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-[#17362D]/20 px-3.5 text-sm font-semibold hover:bg-white" @click="filtersOpen = !filtersOpen">
+          <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h8m5 0h5M11 4v4M3 12h3m5 0h10m-15-2v4m-3 4h12m5 0h1m-6-2v4" /></svg>
+          Filters<span v-if="categoryFilter || availabilityFilter" class="rounded-full bg-[#17362D] px-1.5 text-xs text-white">{{ Number(!!categoryFilter) + Number(!!availabilityFilter) }}</span>
         </button>
-      </header>
-
-      <div v-if="pageError" class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
-        {{ pageError }}
       </div>
-
-      <div v-if="pending" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <div v-for="n in 3" :key="n" class="h-72 animate-pulse rounded-3xl bg-white" />
+      <div v-show="filtersOpen" :id="filterId" class="grid gap-3 border-t border-[#17362D]/10 pt-3 text-sm sm:grid-cols-2">
+        <label>Category<select v-model="categoryFilter" :class="[inputClass, 'mt-1']"><option value="">All categories</option><option v-for="category in categories" :key="category.value" :value="category.value">{{ category.label }}</option></select></label>
+        <label>Availability<select v-model="availabilityFilter" :class="[inputClass, 'mt-1']"><option value="">All statuses</option><option v-for="state in Object.keys(statusTone)" :key="state">{{ state }}</option></select></label>
       </div>
-
-      <div v-else-if="items.length" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <article
-          v-for="item in items"
-          :key="item.id"
-          class="flex flex-col overflow-hidden rounded-3xl border border-[#17362D]/10 bg-white shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]"
-        >
-          <div class="relative h-48 bg-neutral-100">
-            <img
-              v-if="getItemImage(item)"
-              :src="getItemImage(item)"
-              :alt="item.name"
-              loading="lazy"
-              decoding="async"
-              class="h-full w-full object-cover"
-            >
-            <span class="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#17362D] shadow-xs">
-              {{ formatCategory(item.category) }}
-            </span>
-            <span
-              v-if="item.is_featured"
-              class="absolute right-3 top-3 rounded-full bg-[#D4AF37] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#17362D]"
-            >
-              Featured
-            </span>
-            <span
-              v-if="!item.is_active"
-              class="absolute bottom-3 left-3 rounded-full bg-neutral-900/85 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white"
-            >
-              Hidden
-            </span>
-            <span
-              v-if="item.availability"
-              :class="[
-                'absolute bottom-3 right-3 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
-                item.availability === 'Seasonal'
-                  ? 'bg-[#17362D] text-[#D4AF37]'
-                  : 'bg-emerald-50 text-[#17362D]',
-              ]"
-            >
-              {{ item.availability }}
-            </span>
-          </div>
-
-          <div class="flex flex-1 flex-col p-5">
-            <div class="mb-2 flex items-start justify-between gap-2">
-              <h3 class="font-['Cinzel'] text-base font-semibold text-[#17362D]">{{ item.name }}</h3>
-              <span class="shrink-0 font-['Cinzel'] text-base font-bold text-[#C8A45D]">${{ Number(item.price).toFixed(2) }}</span>
-            </div>
-
-            <p class="mb-3 text-xs leading-relaxed text-neutral-600 line-clamp-2">{{ item.description }}</p>
-
-            <!-- Order Information Block -->
-            <div class="mb-4 flex-1 rounded-2xl border border-[#17362D]/10 bg-[#FAF9F6] p-3 text-xs space-y-1.5">
-              <div class="flex items-center justify-between text-neutral-600">
-                <span>Min. Order</span>
-                <strong class="text-[#17362D]">{{ Math.max(1, Number(item.min_order || 1)) }} item(s)</strong>
-              </div>
-              <div v-if="item.lead_time" class="flex items-center justify-between text-neutral-600">
-                <span>Lead Time</span>
-                <strong class="text-[#17362D]">{{ item.lead_time }}</strong>
-              </div>
-              <div v-if="Number(item.est_cost) > 0" class="flex items-center justify-between text-neutral-600">
-                <span>Est. Cost</span>
-                <strong class="text-[#17362D]">${{ Number(item.est_cost).toFixed(2) }}</strong>
-              </div>
-              <p v-if="item.order_info" class="border-t border-neutral-200/70 pt-1.5 text-[11px] leading-relaxed text-neutral-600">
-                <span class="font-semibold text-[#9E7C38]">Order Info:</span> {{ item.order_info }}
-              </p>
-            </div>
-
-            <div class="flex gap-2 border-t border-neutral-100 pt-4">
-              <button
-                type="button"
-                @click="openEditModal(item)"
-                class="flex-1 cursor-pointer rounded-full border border-[#17362D]/20 bg-[#FAF9F6] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#17362D] transition hover:border-[#17362D] hover:bg-white"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                :disabled="deletingId === item.id"
-                @click="handleDelete(item)"
-                class="cursor-pointer rounded-full border border-red-200 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-              >
-                {{ deletingId === item.id ? 'Deleting...' : 'Delete' }}
-              </button>
-            </div>
-          </div>
-        </article>
+      <div class="flex flex-wrap justify-between gap-2 border-t border-[#17362D]/10 pt-3 text-sm">
+        <p v-if="!pending && !loadError" aria-live="polite">{{ visibleItems.length }} {{ visibleItems.length === 1 ? 'item' : 'items' }}<span v-if="visibleItems.length !== items.length"> of {{ items.length }}</span></p>
+        <button v-if="search || categoryFilter || availabilityFilter" type="button" class="font-semibold underline underline-offset-4" @click="clearFilters">Clear search and filters</button>
       </div>
+    </section>
 
-      <div v-else class="rounded-[2rem] border border-dashed border-[#17362D]/20 bg-white p-12 text-center text-sm text-neutral-500">
-        No menu items added yet.
-      </div>
+    <div v-if="pageError || loadError" role="alert" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+      {{ pageError || 'The menu could not be loaded.' }}
+      <button v-if="loadError" type="button" class="ml-2 font-semibold underline" @click="refresh()">Retry</button>
     </div>
+    <div v-if="pending && !items.length" role="status" class="space-y-2">
+      <span class="sr-only">Loading menu items</span>
+      <div v-for="n in 3" :key="n" aria-hidden="true" class="h-24 rounded-xl bg-[#EAE6DC] motion-safe:animate-pulse" />
+    </div>
+    <ul v-else-if="visibleItems.length" aria-label="Menu items" class="divide-y divide-[#17362D]/10 overflow-hidden rounded-xl border border-[#17362D]/10 bg-white shadow-sm">
+      <li v-for="item in visibleItems" :key="item.id" class="grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-4 sm:grid-cols-[4.75rem_minmax(0,1fr)_auto] sm:items-center sm:px-4">
+        <div class="grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-[#EFECE4] text-[#17362D]/60">
+          <img v-if="getItemImage(item) && !failedImages.has(getItemImage(item))" :src="getItemImage(item)" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover" @error="failedImages.add(getItemImage(item))">
+          <svg v-else aria-hidden="true" class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16M6 15v-2a6 6 0 0 1 12 0v2M12 7V5" /></svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 class="break-words text-base font-semibold">{{ item.name }}</h2>
+            <span class="rounded-md px-2 py-0.5 text-xs font-semibold" :class="statusTone[itemStatus(item)]">{{ itemStatus(item) }}</span>
+            <span v-if="item.is_featured" class="text-xs font-medium text-[#755621]">Featured</span>
+          </div>
+          <p class="mt-1 text-xs text-[#17362D]/75">{{ formatCategory(item.category) }}<span v-if="item.lead_time"> &middot; {{ item.lead_time }}</span><span v-if="Number(item.min_order) > 1"> &middot; Minimum {{ item.min_order }}</span></p>
+          <p v-if="item.description" class="mt-1 line-clamp-2 text-sm text-[#17362D]/80">{{ item.description }}</p>
+        </div>
+        <div class="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3 sm:justify-end">
+          <strong class="mr-1 text-sm tabular-nums">{{ money.format(Number(item.price)) }}</strong>
+          <button type="button" :disabled="updatingAvailability !== undefined || deletingId === item.id" :aria-label="`Change availability for ${item.name}`" class="min-h-9 rounded-lg border border-[#17362D]/15 px-2.5 text-xs font-semibold hover:bg-[#F7F5EE] disabled:opacity-50" @click="changeAvailability(item)">
+            {{ updatingAvailability === item.id ? 'Updating...' : item.availability === 'Available' ? 'Mark seasonal' : 'Mark available' }}
+          </button>
+          <button type="button" :aria-label="`Edit ${item.name}`" class="min-h-9 rounded-lg bg-[#17362D] px-3 text-xs font-semibold text-white hover:bg-[#24483d]" @click="openEditModal(item)">Edit</button>
+          <button type="button" :aria-label="`Delete ${item.name}`" :disabled="deletingId === item.id || updatingAvailability === item.id" class="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50" @click="handleDelete(item)">{{ deletingId === item.id ? 'Deleting...' : 'Delete' }}</button>
+        </div>
+      </li>
+    </ul>
+    <section v-else-if="!loadError" class="rounded-xl border border-dashed border-[#17362D]/25 bg-white p-6">
+      <h2 class="font-semibold">{{ items.length ? 'No matching menu items' : 'No menu items yet' }}</h2>
+      <p class="mt-1 text-sm text-[#17362D]/75">{{ items.length ? 'Try a different search or clear your filters.' : 'Add a menu item to start building your restaurant menu.' }}</p>
+    </section>
 
-    <!-- Modal -->
-    <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
-      <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-2xl">
+    <dialog ref="menuDialog" aria-labelledby="menu-editor-heading" class="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-[#17362D]/10 bg-white p-5 text-[#17362D] shadow-2xl backdrop:bg-[#132920]/50 sm:p-6" @cancel.prevent="closeModal">
+      <div v-if="showModal">
         <div class="mb-5 flex items-center justify-between border-b border-neutral-100 pb-4">
           <div>
-            <p class="font-['Cinzel'] text-[10px] font-semibold uppercase tracking-[0.25em] text-[#9E7C38]">
-              Menu &amp; Order Details
-            </p>
-            <h3 class="mt-0.5 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
+            <h3 id="menu-editor-heading" class="font-['Cinzel'] text-xl font-medium text-[#17362D]">
               {{ editingId ? 'Edit Menu Item' : 'Add Menu Item' }}
             </h3>
           </div>
-          <button type="button" @click="closeModal" class="cursor-pointer text-lg leading-none text-neutral-400 hover:text-[#17362D]">✕</button>
+          <button type="button" @click="closeModal" autofocus class="rounded-lg border border-[#17362D]/20 px-3 py-2 text-sm font-semibold">Close</button>
         </div>
 
         <div v-if="errorMessage" class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -442,8 +441,8 @@ const inputClass =
 
           <div class="grid grid-cols-3 gap-3">
             <div>
-              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Price ($)</label>
-              <input v-model.number="form.price" type="number" step="0.01" min="0.01" required :class="inputClass">
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Selling price (USD)</label>
+              <input v-model.number="form.price" type="number" step="0.01" min="0.01" max="999999.99" required :class="inputClass">
             </div>
             <div>
               <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
@@ -501,7 +500,7 @@ const inputClass =
           <div>
             <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Image</label>
             <input type="file" accept="image/*" @change="onFileChange" :class="inputClass">
-            <img v-if="form.imagePreview" :src="form.imagePreview" class="mt-3 h-36 w-full rounded-2xl object-cover">
+            <img v-if="form.imagePreview" :src="form.imagePreview" alt="Menu item preview" class="mt-3 h-36 w-full rounded-2xl object-cover">
           </div>
 
           <div class="flex justify-end gap-3 pt-4">
@@ -514,6 +513,6 @@ const inputClass =
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>

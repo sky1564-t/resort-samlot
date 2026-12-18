@@ -3,10 +3,12 @@ import type { Room } from '~/types/room'
 
 export const useRooms = () => {
   const api = useApi()
+  let requestId = 0
 
   const availability = ref<{
     available: boolean
-    overlapping_bookings?: number
+    remaining_units: number
+    message: string
   } | null>(null)
 
   const availabilityStatus = ref<
@@ -27,15 +29,17 @@ export const useRooms = () => {
       return null
     }
 
+    const current = ++requestId
     try {
       availabilityStatus.value = 'checking'
 
-      const response: any = await api.checkAvailability(
+      const response = await api.checkAvailability(
         roomId,
         checkIn,
         checkOut
       )
 
+      if (current !== requestId) return null
       availability.value = response
       availabilityStatus.value = Boolean(response?.available)
         ? 'available'
@@ -43,12 +47,13 @@ export const useRooms = () => {
 
       return response
     } catch (error) {
-      availabilityStatus.value = 'error'
+      if (current === requestId) availabilityStatus.value = 'error'
       throw error
     }
   }
 
   const resetAvailability = () => {
+    requestId++
     availability.value = null
     availabilityStatus.value = 'idle'
   }

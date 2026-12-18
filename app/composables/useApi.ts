@@ -1,5 +1,7 @@
+import type { DiningStatus, StaffDiningOrder } from '~/types/dining'
 // app/composables/useApi.ts
-import type { Booking, BookingPayload } from '~/types/booking'
+import type { BookingPayload } from '~/types/booking'
+import type { CheckoutConfirmation, StayQuote, StaySelection } from '~/types/quote'
 import type { Room } from '~/types/room'
 import type { AsyncData, NuxtError, UseFetchOptions } from 'nuxt/app'
 import type { FarmFeature } from '~/types/farm'
@@ -44,18 +46,23 @@ function unwrapList<T>(data: ListOrPaginated<T> | null | undefined): T[] {
 }
 
 export const useApi = () => {
+  let checkoutRetry: { quote: string; key: string } | undefined
   const config = useRuntimeConfig()
   const route = useRoute()
   const accessToken = useCookie<string | null>('access_token')
   const refreshToken = useCookie<string | null>('refresh_token')
 
-  const baseURL = String(config.public.apiBase || 'http://127.0.0.1:8000/api').replace(/\/+$/, '')
+  const browserBase = config.public.apiBase.replace(/\/+$/, '')
+  const internalBase = import.meta.server ? config.apiInternalBase : ''
+  const baseURL = internalBase || browserBase
 
   const client = $fetch.create({
     baseURL,
     onRequest({ options }) {
       const headers = new Headers(options.headers)
       headers.set('Accept', 'application/json')
+      // keep django's absolute media links reachable from the host browser.
+      if (internalBase) headers.set('X-Forwarded-Host', new URL(browserBase).host)
 
       const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
       if (!isFormData && !headers.has('Content-Type')) {
@@ -90,10 +97,11 @@ export const useApi = () => {
   }
 
   /* Payments */
-  const getPayments = (params?: { status?: string; method?: string }) => {
+  const getPayments = (params?: { status?: string; method?: string; reference?: string }) => {
     const query: Record<string, string> = {}
     if (params?.status && params.status !== 'all') query.status = params.status
     if (params?.method && params.method !== 'all') query.method = params.method
+    if (params?.reference) query.reference = params.reference
     return client('/payments/', { query })
   }
 
@@ -270,9 +278,10 @@ export const useApi = () => {
     },
 
     /* Bookings */
-    async getBookings(status?: string) {
+    async getBookings(status?: string, reference?: string) {
       const query: Record<string, string> = {}
       if (status && status !== 'all') query.status = status
+      if (reference) query.reference = reference
       const res = await client<ListOrPaginated<any>>('/bookings/', { query })
       return unwrapList(res)
     },
@@ -285,7 +294,13 @@ export const useApi = () => {
     },
 
     checkAvailability(roomId: number, checkIn: string, checkOut: string) {
-      return client('/bookings/availability/', {
+      return client<{
+        available: boolean
+        remaining_units: number
+        message: string
+        inventory_status?: 'available' | 'unavailable' | 'inactive' | 'unreconciled' | 'inventory_review'
+        nightly_rate?: string | null
+      }>('/bookings/availability/', {
         method: 'GET',
         query: {
           accommodation_type: roomId,
@@ -307,17 +322,70 @@ export const useApi = () => {
       })
     },
 
-    getBookingPayment(bookingCode: string): Promise<Booking> {
-      return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`)
+    verifySharedPayment(bookingCode: string) {
+      return $fetch<CheckoutConfirmation>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'shared-payment-verify', bookingCode },
+      })
+    },
+
+    getStaffSettlement<T>(query: { page: number; reference?: string }) {
+      return client<T>('/payments/checkout-settlement/', { query })
+    },
+
+    reconcileStaffPayment(body: Record<string, string>) {
+      return client('/payments/checkout-settlement/', { method: 'POST', body })
+    },
+
+    getMealSlots(date: string, food: NonNullable<StaySelection['food']>) {
+      return $fetch<{ enabled: boolean; times: string[]; room_service: boolean }>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'meal-slots', payload: { date, food } },
+      })
+    },
+
+    quoteStay(payload: StaySelection) {
+      return $fetch<StayQuote>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'quote', payload },
+      })
+    },
+
+    createGuestBooking(payload: { quote_token: string; first_name: string; last_name: string; phone: string; email: string; notes: string; payment_method: string }) {
+      // keep the retry key in memory so retries of this quote recover the same checkout.
+      if (checkoutRetry?.quote !== payload.quote_token) {
+        checkoutRetry = { quote: payload.quote_token, key: crypto.randomUUID() }
+      }
+      return $fetch<CheckoutConfirmation>('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1', 'Idempotency-Key': checkoutRetry.key },
+        body: { action: 'create', payload },
+      })
+    },
+
+    getGuestCheckout() {
+      return $fetch<CheckoutConfirmation>('/api/checkout')
+    },
+
+    verifyBookingPayment(bookingCode: string) {
+      return $fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'verify', bookingCode },
+      })
     },
 
     updateBookingPayment(
       bookingCode: string,
-      payload: { payment_method?: string; payment_reference?: string }
-    ): Promise<Booking> {
-      return client<Booking>(`/bookings/${encodeURIComponent(bookingCode)}/payment/`, {
+      payload: { payment_method?: string; payment_reference?: string },
+    ) {
+      return $fetch('/api/checkout', {
         method: 'POST',
-        body: payload,
+        headers: { 'X-Checkout-Request': '1' },
+        body: { action: 'update', bookingCode, payload },
       })
     },
 
@@ -341,6 +409,14 @@ export const useApi = () => {
     },
 
     /* Restaurant */
+    getDiningOrders(query: Record<string, string | number>) {
+      return client<PaginatedResponse<StaffDiningOrder> & { counts: Record<DiningStatus, number>; can_update: boolean }>('/bookings/dining-orders/', { query })
+    },
+
+    updateDiningStatus(reference: string, status: DiningStatus) {
+      return client(`/bookings/checkout/${encodeURIComponent(reference)}/dining-status/`, { method: 'POST', body: { status } })
+    },
+
     async getRestaurantItems(category?: string) {
       const query: Record<string, string> = {}
       if (category && category.toLowerCase() !== 'all') query.category = category
@@ -402,6 +478,10 @@ export const useApi = () => {
       if (category && category.toLowerCase() !== 'all') query.category = category
       const res = await client<ListOrPaginated<GalleryImage>>('/gallery/', { query })
       return unwrapList(res)
+    },
+
+    getGalleryItem(id: number): Promise<GalleryImage> {
+      return client<GalleryImage>(`/gallery/${id}/`)
     },
 
     uploadGalleryImage(formData: FormData): Promise<GalleryImage> {

@@ -1,7 +1,11 @@
 <!-- app/pages/contact.vue -->
 <script setup lang="ts">
+const settings = useWebsiteSettings()
+const mapQuery = computed(() => settings.value.address === 'Samlot District, Battambang'
+  ? 'Samlout District, Battambang, Cambodia'
+  : settings.value.address || settings.value.street_address)
 useHead({
-  title: 'Contact | Samlot Diamond Resort'
+  title: () => 'Contact | ' + settings.value.site_name
 })
 
 const { submitContact: sendContactApi, getHeroByPage } = useApi()
@@ -174,7 +178,7 @@ const resetForm = () => {
                 Location
               </p>
               <h2 class="mt-0.5 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
-                Samlot District, Battambang
+                {{ settings.address }}
               </h2>
             </div>
             <span class="rounded-full bg-[#FAF9F6] px-3.5 py-1 text-xs font-semibold text-[#17362D] ring-1 ring-[#17362D]/15">
@@ -185,8 +189,9 @@ const resetForm = () => {
           <!-- Map Container -->
           <div class="overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#FAF9F6]">
             <iframe
-              title="Samlot Diamond Resort Location Map"
-              src="https://www.google.com/maps?q=Samlout+District,+Battambang,+Cambodia&output=embed"
+              v-if="mapQuery"
+              :title="settings.site_name + ' location map'"
+              :src="'https://www.google.com/maps?q=' + encodeURIComponent(mapQuery) + '&output=embed'"
               class="h-[290px] sm:h-[340px] w-full border-0"
               loading="lazy"
               referrerpolicy="no-referrer-when-downgrade"
@@ -200,36 +205,38 @@ const resetForm = () => {
             </h3>
 
             <div class="mt-4 space-y-3.5 text-sm text-neutral-700">
+              <p v-if="settings.public_hours" class="whitespace-pre-line">{{ settings.public_hours }}</p>
+              <a v-if="settings.map_url" :href="settings.map_url" class="inline-block font-semibold underline">Get directions</a>
               <div class="flex items-start gap-3">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="mt-0.5 h-4 w-4 shrink-0 text-[#C8A45D]">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-10a6 6 0 1112 0c0 4.314-6 10-6 10z" />
                   <circle cx="12" cy="11" r="2.2" />
                 </svg>
                 <p class="leading-relaxed">
-                  Chamkar Ta Chamnab, near Checkpoint 400, Samlout District, Battambang Province
+                  {{ settings.street_address }}
                 </p>
               </div>
 
               <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
                 <a
-                  href="tel:+855965533359"
+                  v-if="settings.phone" :href="'tel:' + settings.phone.replace(/[^+0-9]/g, '')"
                   class="inline-flex items-center gap-2 font-medium text-[#17362D] transition hover:text-[#C8A45D]"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4 shrink-0 text-[#C8A45D]">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" />
                   </svg>
-                  <span>+855 96 553 3359</span>
+                  <span>{{ settings.phone }}</span>
                 </a>
 
                 <a
-                  href="mailto:info@samlotdiamondresort.com"
+                  v-if="settings.email" :href="'mailto:' + settings.email"
                   class="inline-flex items-center gap-2 font-medium text-[#17362D] transition hover:text-[#C8A45D]"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4 shrink-0 text-[#C8A45D]">
                     <rect x="3" y="5" width="18" height="14" rx="2" />
                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6" />
                   </svg>
-                  <span>info@samlotdiamondresort.com</span>
+                  <span>{{ settings.email }}</span>
                 </a>
               </div>
             </div>

@@ -1,5 +1,6 @@
 <!-- app/pages/restaurant.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
 useHead({
@@ -14,6 +15,7 @@ type MenuCategory =
   | 'beverage'
 
 interface RestaurantItem {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   name: string
   category: MenuCategory | string
@@ -28,6 +30,7 @@ interface RestaurantItem {
   lead_time?: string
   order_info?: string
   availability?: 'Available' | 'Seasonal' | string
+  is_orderable?: boolean
 }
 
 const config = useRuntimeConfig()
@@ -62,10 +65,10 @@ const { getRestaurantItems, getHeroByPage } = useApi()
 const cart = useCart()
 const {
   items: cartItems,
-  itemCount: cartCount,
-  subtotal: cartSubtotal,
   initCart,
   addItem,
+  removeItem,
+  updateQty,
 } = cart
 
 const getItemQty = (id: number | string) =>
@@ -98,36 +101,12 @@ const buildCartPayload = (item: RestaurantItem) => {
 }
 
 const setItemQuantity = (item: RestaurantItem, nextQty: number) => {
-  const cartApi = cart as Record<string, any>
-  const safeQty = Math.min(999, Math.floor(Number(nextQty) || 0))
-  const currentQty = getItemQty(item.id)
-
-  if (safeQty <= 0) {
-    if (typeof cartApi.removeItem === 'function') {
-      cartApi.removeItem(item.id, 'food')
-    } else if (typeof cartApi.updateQuantity === 'function') {
-      cartApi.updateQuantity(item.id, 0, 'food')
-    } else {
-      cartItems.value = cartItems.value.filter((i) => String(i.id) !== String(item.id))
-    }
-    return
-  }
-
-  if (currentQty === 0) {
-    addItem(buildCartPayload(item))
-    if (safeQty === 1) return
-  }
-
-  if (typeof cartApi.updateQuantity === 'function') {
-    cartApi.updateQuantity(item.id, safeQty, 'food')
-  } else if (typeof cartApi.setQuantity === 'function') {
-    cartApi.setQuantity(item.id, safeQty, 'food')
-  } else {
-    const existing = cartItems.value.find((i) => String(i.id) === String(item.id))
-    if (existing) {
-      existing.quantity = safeQty
-    }
-  }
+  const quantity = Math.min(99, Math.floor(Number(nextQty) || 0))
+  const current = getItemQty(item.id)
+  if (quantity > current && item.is_orderable !== true) return
+  if (quantity <= 0) removeItem(item.id)
+  else if (!current) addItem({ ...buildCartPayload(item), quantity })
+  else updateQty(item.id, quantity - current)
 }
 
 const handleAddToCart = (item: RestaurantItem) => {
@@ -159,16 +138,9 @@ const handleQtyInput = (item: RestaurantItem, event: Event) => {
     return
   }
 
-  const clamped = Math.min(999, Math.max(getMinOrder(item), parsed))
+  const clamped = Math.min(99, Math.max(getMinOrder(item), parsed))
   input.value = String(clamped)
   setItemQuantity(item, clamped)
-}
-
-const handleFastOrder = async (item: RestaurantItem) => {
-  if (getItemQty(item.id) === 0) {
-    setItemQuantity(item, getMinOrder(item))
-  }
-  await navigateTo('/cart')
 }
 
 const normalizeCategory = (rawCategory?: string): MenuCategory => {
@@ -214,7 +186,7 @@ const { data: items, pending } = await useAsyncData<RestaurantItem[]>(
           min_order: Math.max(1, Number(item.min_order) || 1),
           lead_time: item.lead_time || item.leadTime || '',
           order_info: item.order_info || '',
-          availability: item.availability || item.status || 'Available',
+          availability: item.availability,
         }))
     } catch {
       return []
@@ -286,11 +258,13 @@ onBeforeUnmount(() => {
         <!-- Right Hero Dish Visual -->
         <div class="relative min-w-0">
           <div class="aspect-[4/3] w-full overflow-hidden rounded-[2rem] bg-white p-2 shadow-[0_24px_60px_-20px_rgba(23,54,45,0.22)] ring-1 ring-[#17362D]/10">
-            <img
+            <ResponsiveImage
               :src="heroImage"
+              :variants="hero?.image_variants"
+              sizes="(min-width: 1024px) 50vw, 100vw"
               :alt="hero?.title || 'Samlot Diamond Resort Signature Dish'"
               class="h-full w-full rounded-[1.6rem] object-cover"
-            >
+            />
           </div>
         </div>
       </div>
@@ -313,7 +287,7 @@ onBeforeUnmount(() => {
             <h2 class="font-['Cinzel'] text-sm font-medium tracking-wide text-white">
               {{ item.title }}
             </h2>
-  
+
           </div>
         </div>
       </div>
@@ -395,13 +369,15 @@ onBeforeUnmount(() => {
           class="group flex flex-col overflow-hidden rounded-2xl border border-[#17362D]/10 bg-white shadow-[0_10px_30px_-12px_rgba(23,54,45,0.10)] transition duration-300 hover:-translate-y-1 hover:shadow-lg"
         >
           <div class="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
-            <img
+            <ResponsiveImage
               :src="item.image || '/picture/f1.jpg'"
+              :variants="item.image_variants"
+              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
               :alt="item.name"
               loading="lazy"
               decoding="async"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            >
+            />
             <span
               v-if="item.is_featured"
               class="absolute left-3 top-3 rounded-full bg-[#D4AF37] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#17362D]"
@@ -437,7 +413,7 @@ onBeforeUnmount(() => {
 <div class="flex items-center gap-2 shrink-0">
   <!-- Quantity Number Stepper (shows once added to cart) -->
   <div
-    v-if="getItemQty(item.id) > 0"
+    v-if="getItemQty(item.id) > 0 && item.is_orderable === true"
     class="flex items-center rounded-full border border-[#17362D]/20 bg-[#FAF9F6] p-0.5"
   >
     <button
@@ -452,7 +428,7 @@ onBeforeUnmount(() => {
     <input
       type="number"
       min="0"
-      max="999"
+      max="99"
       inputmode="numeric"
       :value="getItemQty(item.id)"
       :aria-label="`Quantity for ${item.name}`"
@@ -472,7 +448,7 @@ onBeforeUnmount(() => {
 
               <!-- Quick Add Button (when qty is 0) -->
               <button
-                v-else
+                v-else-if="item.is_orderable === true"
                 type="button"
                 :aria-label="`Add ${item.name} to cart`"
                 @click="handleAddToCart(item)"
@@ -485,16 +461,7 @@ onBeforeUnmount(() => {
               >
                 {{ addedId === item.id ? '✓' : '+' }}
               </button>
-
-              <!-- Fast Order Button -->
-              <button
-                type="button"
-                :aria-label="`Fast order ${item.name}`"
-                @click="handleFastOrder(item)"
-                class="h-8 cursor-pointer rounded-full bg-[#D4AF37] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#17362D] transition hover:bg-[#c89c2b]"
-              >
-                Order
-              </button>
+              <span v-else class="text-xs font-medium text-neutral-600">Unavailable online</span>
 
               </div>
             </div>
@@ -507,31 +474,5 @@ onBeforeUnmount(() => {
       </p>
     </section>
 
-    <!-- Floating Cart Quick Bar -->
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="translate-y-4 opacity-0"
-      enter-to-class="translate-y-0 opacity-100"
-      leave-active-class="transition duration-150 ease-in"
-      leave-from-class="translate-y-0 opacity-100"
-      leave-to-class="translate-y-4 opacity-0"
-    >
-      <div
-        v-if="cartCount > 0"
-        class="fixed bottom-4 left-4 right-4 z-30 flex items-center justify-between gap-3 rounded-full border border-[#D4AF37]/40 bg-[#17362D] px-4 sm:px-5 py-3 text-white shadow-2xl sm:left-auto sm:bottom-6 sm:right-6 sm:justify-start sm:gap-4"
-      >
-        <div class="text-xs sm:text-sm">
-          <span class="font-semibold text-[#D4AF37]">{{ cartCount }}</span>
-          <span class="mx-1.5 text-white/75">items</span>
-          <span class="font-bold text-white">${{ cartSubtotal.toFixed(2) }}</span>
-        </div>
-        <NuxtLink
-          to="/cart"
-          class="shrink-0 rounded-full bg-[#D4AF37] px-4 py-1.5 text-xs font-semibold text-[#17362D] transition hover:bg-[#c89c2b]"
-        >
-          View Cart →
-        </NuxtLink>
-      </div>
-    </Transition>
   </div>
 </template>

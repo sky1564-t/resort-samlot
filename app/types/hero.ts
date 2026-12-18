@@ -1,5 +1,6 @@
 // app/types/hero.ts
 export interface HeroSection {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   page: string
   page_label: string

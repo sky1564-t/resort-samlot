@@ -1,5 +1,6 @@
 // app/types/farm.ts
 export interface FarmFeature {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   description: string

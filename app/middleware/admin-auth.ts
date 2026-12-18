@@ -1,5 +1,5 @@
 // app/middleware/admin-auth.ts
-export default defineNuxtRouteMiddleware((to) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const cookieOpts = {
     path: '/',
     sameSite: 'lax' as const,
@@ -59,6 +59,24 @@ export default defineNuxtRouteMiddleware((to) => {
       path: '/admin/login',
       query: redirectTarget !== '/admin' ? { redirect: redirectTarget } : undefined,
     })
+  }
+
+  if (hasToken && to.path !== '/admin/login') {
+    const access = useAdminAccess()
+    const { client } = useApi()
+    try {
+      access.value = await client<{ admin_pages: string[]; can_manage_stays: boolean }>('/accounts/me/')
+    } catch (cause) {
+      access.value = null
+      const status = (cause as { statusCode?: number }).statusCode
+      if (status !== 401 && status !== 403) throw cause
+      token.value = null
+      refreshToken.value = null
+      return navigateTo('/admin/login')
+    }
+    if (!access.value.admin_pages.includes(to.path)) {
+      return navigateTo(access.value.admin_pages.includes('/admin/my-account') ? '/admin/my-account' : '/admin/login')
+    }
   }
 
   if (hasToken && to.path === '/admin/login') {

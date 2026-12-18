@@ -2,7 +2,11 @@
 import { defineNuxtConfig } from 'nuxt/config'
 
 export default defineNuxtConfig({
-  modules: ['@nuxtjs/tailwindcss'],
+  modules: ['@nuxtjs/tailwindcss', '@nuxt/image'],
+
+  image: {
+    ipx: { http: { domains: [], allowAllDomains: false } },
+  },
 
   compatibilityDate: '2025-07-15',
 
@@ -12,8 +16,12 @@ export default defineNuxtConfig({
 
 
   runtimeConfig: {
+    apiInternalBase: '',
+    checkoutOrigin: '',
     public: {
-      apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://127.0.0.1:8000/api',
+      localMediaOnly: false,
+      // nuxt applies nuxt_public_api_base at runtime.
+      apiBase: 'http://127.0.0.1:8000/api',
     },
   },
 

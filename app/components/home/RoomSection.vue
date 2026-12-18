@@ -1,9 +1,14 @@
 <!-- app/components/home/RoomSection.vue -->
 <script setup lang="ts">
 import { computed } from 'vue'
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
+import { roomImageSizes } from '~/utils/roomImageSizes'
 import type { Room } from '~/types/room'
 
 const { getRooms } = useApi()
+
+// Fallback data for rooms in case the API fails or returns no results
+const fallbackImage = '/picture/cam2.jpg'
 
 type FallbackRoom = Omit<Partial<Room>, 'id'> & {
   id: number
@@ -113,13 +118,16 @@ const formatMeta = (room: any) => {
             :to="room.slug ? `/rooms/${room.slug}` : '/rooms'"
             class="relative block aspect-[4/3] w-full overflow-hidden bg-neutral-100"
           >
-            <img
-              :src="room.cover_image || '/picture/cam2.jpg'"
+            <ResponsiveImage
+              :src="room.cover_image || fallbackImage"
+              :variants="room.image_variants"
               :alt="room.name"
+              :sizes="roomImageSizes"
+              :fallback="fallbackImage"
               loading="lazy"
               decoding="async"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            >
+            />
           </NuxtLink>
 
           <div class="flex flex-1 flex-col justify-between p-5 sm:p-6">

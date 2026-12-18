@@ -1,5 +1,6 @@
 // app/types/experience.ts
 export interface Experience {
+  image_variants?: import('~/types/gallery').GalleryVariant[]
   id: number
   title: string
   description: string

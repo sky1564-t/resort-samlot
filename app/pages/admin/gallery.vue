@@ -1,5 +1,8 @@
 <!-- app/pages/admin/gallery/index.vue -->
 <script setup lang="ts">
+import type { GalleryProcessingStatus } from '~/types/gallery'
+import GalleryVideoTile from '~/components/GalleryVideoTile.vue'
+
 definePageMeta({
   layout: 'admin',
   title: 'Gallery',
@@ -10,6 +13,7 @@ useHead({
 })
 
 interface PreviewMediaItem {
+  poster?: string
   id?: string | number
   title: string
   type: 'image' | 'video'
@@ -22,6 +26,7 @@ interface PreviewMediaItem {
 }
 
 interface AdminGalleryRecord extends PreviewMediaItem {
+  processingStatus?: GalleryProcessingStatus | null
   id: string | number
   title: string
   type: 'image' | 'video'
@@ -150,7 +155,7 @@ const buildCloudflareSeedMedia = (): AdminGalleryRecord[] => {
   return list
 }
 
-const seedMedia = buildCloudflareSeedMedia()
+const seedMedia = useRuntimeConfig().public.localMediaOnly ? [] : buildCloudflareSeedMedia()
 const apiMedia = ref<AdminGalleryRecord[]>([])
 const addHistory = ref<AdminGalleryRecord[]>([])
 const activeFilter = ref<'all' | 'image' | 'video'>('all')
@@ -262,7 +267,7 @@ const mapApiRow = (row: any, idx: number): AdminGalleryRecord | null => {
   const rawSrc =
     row?.media_url || row?.url || row?.video || row?.image || row?.file || row?.src || ''
   const normalized = normalizeMediaUrl(rawSrc)
-  if (!normalized) return null
+  if (!normalized && !(row?.media_type === 'video' && row?.processing_status)) return null
 
   const addedAt = row?.updated_at || row?.created_at || row?.uploaded_at || new Date().toISOString()
   const type = detectMediaType(normalized, row?.type || row?.media_type)
@@ -274,6 +279,8 @@ const mapApiRow = (row: any, idx: number): AdminGalleryRecord | null => {
     src: type === 'image' ? withCacheBust(normalized, addedAt) : normalized,
     addedAt,
     source: 'api',
+    processingStatus: row?.processing_status,
+    poster: normalizeMediaUrl(row?.poster_url) || undefined,
   }
 }
 
@@ -365,9 +372,11 @@ const handleAddQueuedMedia = async () => {
         fileSize: formatFileSize(file.size),
         addedAt: createdAt,
         source: 'api',
+        processingStatus: created?.processing_status,
+        poster: normalizeMediaUrl(created?.poster_url) || undefined,
       }
 
-      if (record.src && !record.src.startsWith('blob:')) {
+      if (record.processingStatus || (record.src && !record.src.startsWith('blob:'))) {
         apiMedia.value = [record, ...apiMedia.value.filter((x) => x.id !== record.id)]
       }
       pushToHistory(record)
@@ -411,12 +420,12 @@ const handleAddQueuedMedia = async () => {
 const stripQuery = (url: string) => url.split('?')[0]
 
 const allLibraryItems = computed<AdminGalleryRecord[]>(() => {
-  const apiOnly = apiMedia.value.filter((item) => Boolean(item.src))
+  const apiOnly = apiMedia.value.filter((item) => Boolean(item.src || item.processingStatus))
   const combined = [...apiOnly, ...seedMedia]
   const seen = new Set<string>()
   return combined.filter((item) => {
-    const key = `${item.type}:${stripQuery(item.src)}`
-    if (!item.src || seen.has(key)) return false
+    const key = item.src ? `${item.type}:${stripQuery(item.src)}` : `pending:${item.id}`
+    if (seen.has(key)) return false
     seen.add(key)
     return true
   })
@@ -443,11 +452,37 @@ watch(activeFilter, () => {
 const totalImages = computed(() => allLibraryItems.value.filter((x) => x.type === 'image').length)
 const totalVideos = computed(() => allLibraryItems.value.filter((x) => x.type === 'video').length)
 
+let processingPoll: ReturnType<typeof setInterval> | undefined
+let refreshingProcessing = false
+
+// refresh only uploads that are still waiting for the worker.
+async function refreshProcessing() {
+  const waiting = apiMedia.value.filter(item => typeof item.id === 'number'
+    && (item.processingStatus === 'pending' || item.processingStatus === 'processing'))
+  if (!waiting.length || refreshingProcessing || document.hidden) return
+  refreshingProcessing = true
+  try {
+    const { getGalleryItem } = useApi()
+    await Promise.allSettled(waiting.map(async (item) => {
+      const result = await getGalleryItem(Number(item.id))
+      const current = apiMedia.value.find(row => row.id === item.id)
+      if (current) {
+        current.processingStatus = result.processing_status
+        current.poster = normalizeMediaUrl(result.poster_url) || undefined
+        if (current.type === 'video') current.src = normalizeMediaUrl(result.media_url)
+      }
+    }))
+  } finally {
+    refreshingProcessing = false
+  }
+}
+
 onMounted(() => {
   updateViewportWidth()
   window.addEventListener('resize', updateViewportWidth)
   loadSavedHistory()
   loadApiItems()
+  processingPoll = setInterval(refreshProcessing, 5000)
 })
 
 onActivated(() => {
@@ -455,6 +490,7 @@ onActivated(() => {
 })
 
 onUnmounted(() => {
+  clearInterval(processingPoll)
   if (import.meta.client) {
     window.removeEventListener('resize', updateViewportWidth)
   }
@@ -843,10 +879,10 @@ const inputClass =
             v-for="item in displayedLibraryItems"
             :key="item.id"
             type="button"
-            @click="previewTarget = item"
+            @click="item.src && (previewTarget = item)"
             class="group relative rounded-2xl overflow-hidden border border-[#17362D]/10 bg-white text-left hover:border-[#C8A45D] shadow-xs transition-all cursor-pointer"
           >
-            <div class="aspect-video w-full overflow-hidden bg-neutral-950">
+            <div class="relative aspect-video w-full overflow-hidden bg-neutral-950">
               <img
                 v-if="item.type === 'image'"
                 :src="item.src"
@@ -855,16 +891,12 @@ const inputClass =
                 decoding="async"
                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <video
-                v-else
+              <GalleryVideoTile
+                v-else-if="item.src"
                 :key="item.src"
                 :src="item.src"
-                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                autoplay
-                muted
-                loop
-                playsinline
-                preload="metadata"
+                :poster="item.poster"
+                :enabled="!previewTarget"
               />
             </div>
 
@@ -880,6 +912,9 @@ const inputClass =
             <div class="p-3.5 bg-white border-t border-neutral-100">
               <p class="font-['Cinzel'] text-sm font-semibold text-[#17362D] truncate">{{ item.title }}</p>
               <p class="text-xs text-neutral-500">{{ item.category }}</p>
+              <p v-if="item.processingStatus" class="text-xs text-neutral-600">
+                {{ item.type === 'video' ? 'video poster' : 'image optimization' }}: {{ item.processingStatus }}
+              </p>
             </div>
           </button>
         </div>
@@ -927,6 +962,7 @@ const inputClass =
           <video
             v-if="previewTarget.type === 'video'"
             :src="previewTarget.src"
+            :poster="previewTarget.poster"
             class="max-h-[75vh] w-full object-contain"
             controls
             autoplay
