@@ -215,9 +215,9 @@ function showReceipt(result: CheckoutConfirmation) {
 </script>
 
 <template>
-  <main class="min-h-screen bg-[#F7F5F0] px-4 pb-56 pt-28 text-[#17362D] sm:px-6 lg:px-10 lg:pb-16 lg:pt-32">
-    <div class="mx-auto max-w-7xl">
-      <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <main class="min-h-screen bg-[#F7F5F0] px-4 pt-28 text-[#17362D] sm:px-6 lg:px-10 lg:pt-32" :class="receipt ? 'grid place-items-center pb-10' : 'pb-56 lg:pb-16'">
+    <div class="mx-auto w-full" :class="receipt ? 'max-w-xl' : 'max-w-7xl'">
+      <header v-if="!receipt" class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 class="font-['Cinzel'] text-3xl sm:text-4xl">Your cart</h1>
         <nav aria-label="Continue browsing" class="flex flex-wrap gap-5 text-sm font-semibold">
           <NuxtLink to="/rooms#accommodations" class="underline decoration-[#C8A45D] underline-offset-4">Browse rooms</NuxtLink>
@@ -226,30 +226,37 @@ function showReceipt(result: CheckoutConfirmation) {
       </header>
 
       <nav v-if="items.length || receipt" aria-label="Checkout progress" class="mb-7 border-y border-[#17362D]/10 py-3">
-        <ol class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <li v-for="(step, index) in ['Cart', 'Guest details', 'Confirmation']" :key="step" :aria-current="index === (receipt ? 2 : reviewing ? 1 : 0) ? 'step' : undefined" class="flex items-center gap-2 text-[#17362D]/75" :class="{ 'font-semibold !text-[#17362D]': index === (receipt ? 2 : reviewing ? 1 : 0) }">
+        <ol class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" :class="{ 'justify-center': receipt }">
+          <li v-for="(step, index) in ['Cart', 'Guest details', receipt?.payment_attempt && receipt?.settlement_status !== 'paid' ? 'Payment status' : 'Confirmation']" :key="index" :aria-current="index === (receipt ? 2 : reviewing ? 1 : 0) ? 'step' : undefined" class="flex items-center gap-2 text-[#17362D]/75" :class="{ 'font-semibold !text-[#17362D]': index === (receipt ? 2 : reviewing ? 1 : 0) }">
             <span class="grid size-6 place-items-center rounded-full bg-[#EDE4CE] text-xs">{{ index + 1 }}</span>{{ step }}
           </li>
         </ol>
       </nav>
 
       <p v-if="!hydrated || checkingStatus && !items.length && !receipt" role="status" class="rounded-2xl bg-white p-6 text-sm">Loading your cart...</p>
-      <section v-else-if="receipt" role="status" class="max-w-xl rounded-2xl border border-[#17362D]/10 bg-white p-6 sm:p-8">
-        <h2 class="font-['Cinzel'] text-2xl">Reservation received</h2>
-        <p class="mt-3">Confirmation reference: <strong>{{ receipt.booking_code }}</strong></p>
-        <dl class="mt-4 max-w-sm space-y-2 text-sm">
-          <div v-if="receipt.dining_status" class="flex justify-between"><dt>Dining status</dt><dd class="capitalize">{{ receipt.dining_status }}</dd></div>
-          <div v-if="receipt.status" class="flex justify-between"><dt>Stay status</dt><dd class="capitalize">{{ receipt.status }}</dd></div>
-          <div class="flex justify-between"><dt>Accommodation</dt><dd>{{ displayMoney(receipt.accommodation_subtotal) }}</dd></div>
-          <div class="flex justify-between"><dt>Dining</dt><dd>{{ displayMoney(receipt.dining_subtotal) }}</dd></div>
-          <div class="flex justify-between font-semibold"><dt>Total</dt><dd>{{ displayMoney(receipt.total_amount) }}</dd></div>
+      <section v-else-if="receipt" class="rounded-2xl border border-[#17362D]/10 bg-white p-5 shadow-sm sm:p-8">
+        <header class="text-center">
+          <h1 class="font-['Cinzel'] text-2xl sm:text-3xl">{{ receipt.status === 'confirmed' ? 'Reservation confirmed' : receipt.status ? 'Reservation received' : 'Order received' }}</h1>
+          <p class="mt-2 text-sm text-[#486359]">Order reference <strong class="block break-all font-semibold text-[#17362D] sm:inline">{{ receipt.booking_code }}</strong></p>
+        </header>
+        <SharedPaymentStatus v-if="receipt.payment_attempt" :receipt="receipt" @updated="showReceipt" />
+        <p v-else-if="receipt.dining_status" class="mt-4 text-sm text-[#486359]">The kitchen starts preparation after dining payment is verified.</p>
+        <div v-if="receipt.dining_status || receipt.status" class="mt-5 flex flex-wrap gap-2 text-xs">
+          <p v-if="receipt.status" class="rounded-md bg-[#F4F3EF] px-2.5 py-1.5">Stay <span class="ml-1 font-semibold capitalize">{{ receipt.status }}</span></p>
+          <p v-if="receipt.dining_status" class="rounded-md bg-[#F4F3EF] px-2.5 py-1.5">Dining <span class="ml-1 font-semibold capitalize">{{ receipt.dining_status }}</span></p>
+        </div>
+        <dl class="mt-4 space-y-2 border-y border-[#17362D]/10 py-4 text-sm tabular-nums">
+          <div class="flex justify-between gap-3"><dt>Accommodation</dt><dd>{{ displayMoney(receipt.accommodation_subtotal) }}</dd></div>
+          <div class="flex justify-between gap-3"><dt>Dining</dt><dd>{{ displayMoney(receipt.dining_subtotal) }}</dd></div>
+          <div class="flex justify-between gap-3 pt-1 font-semibold"><dt>Total</dt><dd>{{ displayMoney(receipt.total_amount) }}</dd></div>
         </dl>
         <p v-if="receipt.meal" class="mt-3 text-sm">{{ receipt.meal.method === 'room_service' ? 'Room service' : 'Dine-in' }} &middot; {{ dateLabel(receipt.meal.date) }} at {{ receipt.meal.time }} (Cambodia time)</p>
-        <SharedPaymentStatus v-if="receipt.payment_attempt" :receipt="receipt" @updated="showReceipt" />
-        <p v-else-if="receipt.dining_status" class="mt-2 text-sm">The kitchen starts preparation after dining payment is verified.</p>
-        <button type="button" :disabled="checkingStatus" class="mt-4 text-sm font-semibold underline" @click="refreshStatus">
-          {{ checkingStatus ? 'Checking status' : 'Refresh order status' }}
-        </button>
+        <footer class="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm font-semibold">
+          <NuxtLink to="/rooms" class="inline-flex min-h-11 items-center underline decoration-[#C8A45D] underline-offset-4">Browse stays and dining</NuxtLink>
+          <button type="button" :disabled="checkingStatus" class="min-h-11 underline underline-offset-4 disabled:opacity-50" @click="refreshStatus">
+            {{ checkingStatus ? 'Checking status' : 'Refresh order status' }}
+          </button>
+        </footer>
         <p v-if="statusError" role="alert" class="mt-2 text-sm">{{ statusError }}</p>
       </section>
 
