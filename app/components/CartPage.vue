@@ -331,7 +331,7 @@ function showReceipt(result: CheckoutConfirmation) {
           <p v-if="editingDates" role="status" class="mt-3 text-sm">Apply or cancel your date edits to continue.</p>
           <p v-else-if="pendingPrice" role="status" class="mt-3 text-sm">Checking current prices...</p>
           <p v-else-if="stale" role="status" class="mt-3 text-sm">Refresh prices before continuing.</p>
-          <p v-if="hasDining && !currentQuote?.payment_methods?.length" class="mt-3 text-sm text-[#17362D]/75">Online payment is unavailable for orders with dining.</p>
+          <p v-if="hasDining && currentQuote && !currentQuote.payment_methods?.length" class="mt-3 text-sm text-[#17362D]/75">Online payment is unavailable for orders with dining.</p>
           <button v-if="!currentQuote && !pendingPrice && !cartProblem" type="button" :disabled="submitting" class="mt-4 w-full rounded-full border border-[#17362D]/30 px-4 py-2 text-sm font-semibold" @click="refreshQuote()">Refresh prices</button>
           <button v-else type="button" :disabled="!currentQuote || submitting || editingDates" class="mt-4 w-full rounded-full bg-[#17362D] px-5 py-3 text-sm font-semibold text-white motion-safe:transition-colors hover:bg-[#23493e] disabled:opacity-50" @click="continueCheckout()">{{ reviewing ? 'Go to guest details' : 'Continue to checkout' }}</button>
           <div v-if="hasDining && stay && currentQuote" class="mt-4 border-t border-[#17362D]/10 pt-3 text-xs">
@@ -349,7 +349,7 @@ function showReceipt(result: CheckoutConfirmation) {
             <div class="max-h-[35dvh] overflow-auto py-2">
               <CartPriceBreakdown :quote="currentQuote" :estimate="estimate" />
               <p v-if="!currentQuote" class="mt-2 text-xs text-[#17362D]/75">Estimates use saved cart prices.</p>
-              <p v-if="hasDining && !currentQuote?.payment_methods?.length" class="mt-3 text-xs text-[#17362D]/75">Online payment is unavailable for orders with dining.</p>
+              <p v-if="hasDining && currentQuote && !currentQuote.payment_methods?.length" class="mt-3 text-xs text-[#17362D]/75">Online payment is unavailable for orders with dining.</p>
               <div v-if="hasDining && stay && currentQuote" class="mt-3 text-xs">
                 <button type="button" :disabled="submitting || editingDates" class="font-semibold underline disabled:opacity-50" @click="continueCheckout(true)">Book rooms only</button>
                 <p class="mt-1">Your dining items will stay in the cart.</p>

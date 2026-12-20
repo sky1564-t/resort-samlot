@@ -30,9 +30,12 @@ export function useLiveStayQuote(selection: Ref<StaySelection>, options?: { enab
     } catch (error: any) {
       if (current !== version) return null
       const details = error?.data?.data
+      const status = error?.statusCode ?? error?.response?.status
       if (details?.unavailable_food_item) unavailableFoodItem.value = Number(details.unavailable_food_item)
       quoteError.value = details?.detail || details?.non_field_errors?.[0]
-        || 'Could not price your selections. Check availability and quantities, then try again.'
+        || (status >= 500
+          ? 'Checkout pricing is temporarily unavailable. Your selections are saved. Try refreshing prices in a moment.'
+          : 'Could not price your selections. Check availability and quantities, then try again.')
       return null
     } finally {
       if (current === version) quoting.value = false
