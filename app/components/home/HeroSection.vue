@@ -7,17 +7,17 @@ import type { HeroSection } from '~/types/hero'
 const { getHeroByPage } = useApi()
 const router = useRouter()
 
-const { data: hero } = await useAsyncData<HeroSection | null>(
+const { data: heroResult } = await useAsyncData<{ hero: HeroSection | null }>(
   'home-hero-section',
   async () => {
     try {
-      return await getHeroByPage('home')
+      return { hero: await getHeroByPage('home') }
     } catch {
-      return null
+      return { hero: null }
     }
   },
-  { default: () => null }
 )
+const hero = computed(() => heroResult.value?.hero)
 
 const fallbackImage = '/picture/h1.jpeg'
 const heroImage = computed(() => hero.value?.background_image || fallbackImage)

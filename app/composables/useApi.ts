@@ -246,15 +246,14 @@ export const useApi = () => {
     },
 
     async getHeroByPage(page: string): Promise<HeroSection | null> {
-      try {
-        return await client<HeroSection>(`/website/heroes/page/${encodeURIComponent(page)}/`)
-      } catch {
-        const list = await client<ListOrPaginated<HeroSection>>('/website/heroes/', {
-          query: { page },
-        })
-        const items = unwrapList(list)
-        return items[0] ?? null
-      }
+      const response = await client.raw<HeroSection>(`/website/heroes/page/${encodeURIComponent(page)}/`, {
+        ignoreResponseError: true,
+        retry: 0,
+      })
+      // a missing hero uses the page's existing fallback.
+      if (response.status === 404) return null
+      if (!response.ok) throw createError({ statusCode: response.status, statusMessage: 'Could not load page hero.' })
+      return response._data ?? null
     },
 
     createHero(formData: FormData): Promise<HeroSection> {

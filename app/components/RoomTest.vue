@@ -10,8 +10,11 @@ const route = useRoute()
 const draft = useStayDraft()
 const { stayItems, initCart, replaceStays } = useCart()
 const { getRooms, checkAvailability, getHeroByPage } = useApi()
-const { data: rooms, pending, error, refresh } = await useAsyncData('public-rooms', getRooms, { default: () => [] })
-const { data: hero } = await useAsyncData('hero-rooms', () => getHeroByPage('rooms').catch(() => null))
+const [{ data: rooms, pending, error, refresh }, { data: heroResult }] = await Promise.all([
+  useAsyncData('public-rooms', getRooms, { default: () => [] }),
+  useAsyncData('hero-rooms', async () => ({ hero: await getHeroByPage('rooms').catch(() => null) })),
+])
+const hero = computed(() => heroResult.value?.hero)
 
 const today = ref(resortToday())
 const requestedStart = typeof route.query.checkIn === 'string' ? route.query.checkIn : ''
