@@ -15,6 +15,7 @@ export interface Room {
   description: string
   price_per_night: number | string
   total_rooms: number
+  inventory_reconciled?: boolean
   available_units?: number
   max_adults: number
   max_children: number

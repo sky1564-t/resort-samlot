@@ -1,6 +1,7 @@
 <!-- app/pages/admin/rooms/index.vue -->
 <script setup lang="ts">
 import type { Room } from '~/types/room'
+import AdminInventorySetup from '~/components/rooms/AdminInventorySetup.vue'
 
 definePageMeta({
   layout: 'admin',
@@ -24,6 +25,18 @@ const showModal = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
 const errorMessage = ref('')
+const inventoryRoom = ref<Room | null>(null)
+const inventoryPanel = ref<HTMLElement | null>(null)
+const inventoryRevision = ref(0)
+
+// open the physical inventory panel after selecting or creating a listing.
+async function openInventory(room: Room) {
+  inventoryRoom.value = room
+  inventoryRevision.value++
+  await nextTick()
+  inventoryPanel.value?.focus()
+  inventoryPanel.value?.scrollIntoView({ block: 'start' })
+}
 
 const form = reactive({
   name: '',
@@ -114,13 +127,16 @@ const handleSubmit = async () => {
 
   saving.value = true
   try {
+    let saved: Room
+    const wasCreating = editingId.value === null
     if (editingId.value) {
-      await updateRoom(editingId.value, formData)
+      saved = await updateRoom(editingId.value, formData)
     } else {
-      await createRoom(formData)
+      saved = await createRoom(formData)
     }
     showModal.value = false
     await refresh()
+    if (wasCreating || inventoryRoom.value?.id === saved.id) await openInventory(saved)
   } catch (err: any) {
     errorMessage.value = err?.data?.detail || 'Failed to save room. Check your fields and try again.'
   } finally {
@@ -170,6 +186,10 @@ const inputClass =
           + Add Room Type
         </button>
       </header>
+
+      <div v-if="inventoryRoom" ref="inventoryPanel" tabindex="-1" class="scroll-mt-24 outline-none">
+        <AdminInventorySetup :key="inventoryRevision" :room="inventoryRoom" @close="inventoryRoom = null" @updated="refresh()" />
+      </div>
 
       <!-- Loading -->
       <div v-if="pending" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -225,7 +245,13 @@ const inputClass =
               {{ room.description || 'No description.' }}
             </p>
 
-            <div class="flex items-center gap-2 border-t border-neutral-100 pt-4">
+            <p class="mb-2 text-xs font-medium" :class="room.is_active && !room.inventory_reconciled ? 'text-amber-900' : 'text-[#17362D]'">
+              {{ !room.is_active ? 'Listing inactive' : room.inventory_reconciled ? 'Online booking enabled' : 'Inventory needs setup' }}
+            </p>
+            <div class="flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-4">
+              <button type="button" class="min-h-9 rounded-full border border-[#17362D]/20 px-3 text-xs font-semibold" @click="openInventory(room)">
+                Inventory
+              </button>
               <button
                 type="button"
                 @click="openEditModal(room)"
