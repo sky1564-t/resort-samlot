@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RoomFeatures from '~/components/rooms/RoomFeatures.vue'
 import RoomPhotoGallery from '~/components/rooms/RoomPhotoGallery.vue'
 import StayPartyPicker from '~/components/rooms/StayPartyPicker.vue'
 import type { Room } from '~/types/room'
@@ -269,11 +270,7 @@ function roomStatus(room: Room) {
                   <h2 :lang="contentLanguage(room.name)" class="type-product font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
                   <p class="text-sm"><strong class="type-price">{{ money((!changed && inventory[room.id]?.nightly_rate) || room.price_per_night) }}</strong> {{ msg('night') }}<span v-if="changed || !inventory[room.id]?.nightly_rate" class="block text-xs text-resort-muted">{{ msg('ListedRate') }}</span></p>
                 </div>
-                <p class="mt-2 text-sm text-resort-ink">{{ room.max_adults }} {{ msg('AdultPlural') }} · {{ room.max_children }} {{ msg('ChildPlural') }}<span v-if="room.bed_type"> · {{ room.bed_type }}</span></p>
-                <details v-if="room.amenities?.length" class="mt-3 text-sm">
-                  <summary class="cursor-pointer font-medium">{{ msg('Amenities') }}</summary>
-                  <ul class="mt-2 list-disc space-y-1 pl-5 text-resort-ink"><li v-for="amenity in room.amenities" :key="amenity">{{ amenity }}</li></ul>
-                </details>
+                <RoomFeatures :room="room" expandable />
                 <div class="mt-auto pt-4">
                   <p class="resort-availability text-sm" :data-review="changed || searching ? 'unknown' : String(!remaining(room.id))">{{ roomStatus(room) }}</p>
                   <div class="mt-3 flex items-center justify-between gap-3 border-t border-resort-line pt-3">
