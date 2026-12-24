@@ -30,13 +30,14 @@ export interface StayQuote {
   extras: Array<{ id: string; name: string; subtotal: string }>
   accommodation_subtotal?: string
   dining_subtotal?: string
-  food?: Array<{ item?: number; name: string; quantity: number; subtotal: string }>
+  food?: Array<{ item?: number; unit_price?: string; name: string; quantity: number; subtotal: string }>
   total: string
   currency: string
 }
 
 export interface CheckoutConfirmation {
   booking_code: string
+  price_snapshot?: Partial<StayQuote>
   total_amount: string
   accommodation_subtotal?: string
   dining_subtotal?: string

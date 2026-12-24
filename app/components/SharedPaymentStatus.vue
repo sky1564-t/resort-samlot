@@ -12,6 +12,26 @@ const qr = computed(() => attempt.value?.status === 'pending' && attempt.value.q
 const path = computed(() => qr.value?.data.flatMap((row, y) =>
   row.flatMap((dark, x) => dark ? [`M${x} ${y}h1v1h-1z`] : [])).join(' '))
 
+// request settlement through the scoped session and wait for the server result
+async function confirmDemo() {
+  if (loading.value || attempt.value?.method !== 'test_payment' || attempt.value.status !== 'pending') return
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await $fetch<CheckoutConfirmation>('/api/checkout', {
+      method: 'POST', headers: { 'X-Checkout-Request': '1' },
+      body: { action: 'test-payment-confirm', bookingCode: receipt.booking_code },
+    })
+    if (result.booking_code === receipt.booking_code && result.payment_attempt?.method === 'test_payment') {
+      emit('updated', result)
+    } else error.value = msg('PaymentHelp')
+  } catch {
+    error.value = msg('PaymentHelp')
+  } finally {
+    loading.value = false
+  }
+}
+
 // only verify with the existing scoped checkout session.
 async function refresh() {
   if (loading.value) return
@@ -27,31 +47,50 @@ async function refresh() {
     loading.value = false
   }
 }
+const { msg } = useResortLanguage()
+// keep the payment label tied to the server attempt
+const stateLabel = computed(() => {
+  switch (attempt.value?.status) {
+    case 'pending': return msg('PaymentPending')
+    case 'review': return msg('PaymentReview')
+    case 'expired': return msg('PaymentExpired')
+    case 'failed': return msg('PaymentFailed')
+    case 'cancelled': return msg('PaymentCancelled')
+    default: return attempt.value?.status.replaceAll('_', ' ')
+  }
+})
 </script>
 
 <template>
-  <section v-if="attempt" class="mx-auto mt-5 max-w-xl rounded-2xl border border-[#17362D]/15 bg-white p-5 text-[#17362D]">
+  <section v-if="attempt" :aria-busy="loading" class="payment-box mx-auto mt-5 max-w-xl rounded-2xl border border-resort-line bg-resort-surface p-5 text-resort-forest">
     <div v-if="attempt.status === 'paid'" class="flex items-center gap-4" role="status">
-      <span class="payment-success-mark grid size-12 shrink-0 place-items-center rounded-full bg-[#17362D] text-white" aria-hidden="true">
+      <span class="payment-success-mark grid size-12 shrink-0 place-items-center rounded-full bg-resort-forest text-white" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" class="size-6">
           <path class="payment-success-check" d="m5 12 4 4L19 6" pathLength="1" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </span>
       <div>
-        <h2 class="font-semibold">Payment confirmed</h2>
-        <p class="mt-0.5 text-sm text-[#486359]">{{ receipt.total_amount }} USD paid.</p>
+        <h2 class="font-semibold">{{ attempt.method === 'test_payment' ? msg('DemoDone') : msg('PaymentConfirmed') }}</h2>
+        <p class="mt-0.5 text-sm text-resort-ink"><span class="type-price">{{ receipt.total_amount }} USD</span> <span v-if="attempt.method === 'test_payment'">{{ msg('DemoComplete') }}</span></p>
       </div>
     </div>
     <template v-else>
-      <h2 class="font-semibold">Payment for {{ receipt.booking_code }}</h2>
-      <p class="mt-2 text-sm">Total USD {{ receipt.total_amount }} &middot; {{ attempt.status.replaceAll('_', ' ') }}</p>
-      <p v-if="attempt.status === 'pending'" class="mt-2 text-sm">Payment window ends {{ new Date(attempt.expires_at).toLocaleString('en-GB', { timeZone: 'Asia/Phnom_Penh' }) }} Cambodia time.</p>
-      <svg v-if="qr" :viewBox="`0 0 ${qr.size} ${qr.size}`" class="mx-auto mt-4 w-52 bg-white" role="img" aria-label="Bakong payment QR code" shape-rendering="crispEdges"><path :d="path" fill="#111" /></svg>
-      <p v-if="attempt.method === 'bank_transfer' && attempt.status === 'pending'" class="mt-2 text-sm">Contact the resort for transfer instructions and provide your checkout reference for confirmation.</p>
-      <p v-if="attempt.status === 'expired'" class="mt-2 text-sm">The payment window ended. If you already paid, refresh the status and keep your receipt for staff review.</p>
-      <p v-if="attempt.status === 'review'" class="mt-2 text-sm">A payment needs staff review. Keep your transaction receipt.</p>
-      <p v-if="error" role="alert" class="mt-2 text-sm text-red-800">{{ error }}</p>
-      <button type="button" :disabled="loading" class="mt-3 text-sm font-semibold underline disabled:opacity-50" @click="refresh">{{ loading ? 'Checking payment...' : 'Refresh payment status' }}</button>
+      <h2 class="font-semibold">{{ attempt.method === 'test_payment' ? msg('DemoPay') : attempt.method === 'bank_transfer' ? msg('BankTransfer') : attempt.method === 'bakong_khqr' ? 'Bakong KHQR' : msg('Payment') }} · {{ receipt.booking_code }}</h2>
+      <p class="mt-2 text-sm">{{ msg('Total') }} <span class="type-price">USD {{ receipt.total_amount }}</span> &middot; {{ stateLabel }}</p>
+      <p v-if="attempt.status === 'pending'" class="mt-2 text-sm">{{ msg('PaymentEnds') }} {{ new Date(attempt.expires_at).toLocaleString('en-GB', { timeZone: 'Asia/Phnom_Penh' }) }} · {{ msg('CambodiaLocal') }}</p>
+      <svg v-if="qr" :viewBox="`0 0 ${qr.size} ${qr.size}`" class="mx-auto mt-4 w-52 bg-resort-surface" role="img" aria-label="Bakong payment QR code" shape-rendering="crispEdges"><path :d="path" fill="#111" /></svg>
+      <p v-if="attempt.method === 'bank_transfer' && attempt.status === 'pending'" class="mt-2 text-sm">{{ msg('TransferHelp') }}</p>
+      <p v-if="attempt.status === 'expired'" class="mt-2 text-sm">{{ msg('PaymentHelp') }}</p>
+      <p v-if="attempt.status === 'review'" class="mt-2 text-sm">{{ msg('PaymentHelp') }}</p>
+      <p v-if="['failed','cancelled'].includes(attempt.status)" class="mt-2 text-sm">{{ msg('PaymentHelp') }}</p>
+      <p v-if="error"  role="alert" class="mt-2 text-sm text-red-800">{{ error }}</p>
+      <div v-if="attempt.method === 'test_payment' && attempt.status === 'pending'" class="mt-3">
+        <p class="text-sm">{{ msg('DemoNotice') }}</p>
+        <button type="button" class="mt-3 w-full bg-resort-forest px-4 py-3 font-semibold disabled:opacity-50" :disabled="loading" @click="confirmDemo">
+          {{ loading ? msg('DemoBusy') : msg('DemoSubmit') }} · USD {{ receipt.total_amount }}
+        </button>
+      </div>
+      <button type="button" :disabled="loading"  class="mt-3 text-sm font-semibold underline disabled:opacity-50" @click="refresh">{{ loading ? msg('CheckingPayment') : msg('RefreshPaymentStatus') }}</button>
     </template>
   </section>
 </template>

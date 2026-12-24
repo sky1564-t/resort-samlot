@@ -2,7 +2,7 @@
 import { reactive, ref, onMounted, onUnmounted } from 'vue'
 import type { Room } from '~/types/room'
 
-export type PaymentMethod = 'bakong_khqr' | 'bank_transfer' | 'pay_at_resort'
+export type PaymentMethod = 'test_payment' | 'bakong_khqr' | 'bank_transfer' | 'pay_at_resort'
 
 export interface BookingAddOn {
   id: string

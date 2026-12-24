@@ -91,10 +91,11 @@ const amenityList = computed(() => {
     }
   })
 })
+const { msg } = useResortLanguage()
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F7F5F0] font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
+  <div class="min-h-screen bg-resort-ivory font-['Inter',sans-serif] text-resort-ink selection:bg-resort-gold/30">
     <!-- Loading State -->
     <div
       v-if="pending"
@@ -102,8 +103,8 @@ const amenityList = computed(() => {
     >
       <div class="h-[55vh] animate-pulse rounded-[2rem] bg-white/80" />
       <div class="grid gap-8 lg:grid-cols-[2fr_380px]">
-        <div class="h-80 animate-pulse rounded-[2rem] bg-white" />
-        <div class="h-80 animate-pulse rounded-[2rem] bg-white" />
+        <div class="h-80 animate-pulse rounded-[2rem] bg-resort-surface" />
+        <div class="h-80 animate-pulse rounded-[2rem] bg-resort-surface" />
       </div>
     </div>
 
@@ -112,21 +113,21 @@ const amenityList = computed(() => {
       v-else-if="error || !room"
       class="flex min-h-[65vh] items-center justify-center px-4 py-16"
     >
-      <div class="w-full max-w-md rounded-[2rem] border border-[#17362D]/10 bg-white p-8 text-center shadow-xs">
-        <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.28em] text-[#9E7C38]">
-          Accommodation
+      <div class="w-full max-w-md rounded-[2rem] border border-resort-line bg-resort-surface p-8 text-center shadow-xs">
+        <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.28em] text-resort-forest">
+          {{ msg('Accommodation') }}
         </p>
-        <h1 class="mt-2 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
-          Room Not Found
+        <h1 class="mt-2 font-['Cinzel'] text-2xl font-medium text-resort-forest">
+          {{ msg('RoomNotFound') }}
         </h1>
-        <p class="mt-2 text-sm text-neutral-500">
+        <p class="mt-2 text-sm text-resort-muted">
           We couldn't load this accommodation. It may have been moved or is currently unavailable.
         </p>
         <NuxtLink
           to="/rooms"
-          class="mt-6 inline-block rounded-full bg-[#17362D] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] transition hover:bg-[#1f473b]"
+          class="mt-6 inline-block rounded-full bg-resort-forest px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-resort-gold transition hover:bg-resort-mountain"
         >
-          ← Back to Rooms &amp; Suites
+          {{ msg('BackToRoomsSuites') }}
         </NuxtLink>
       </div>
     </div>
@@ -143,37 +144,37 @@ const amenityList = computed(() => {
           class="absolute inset-0 h-full w-full object-cover"
         />
 
-        <div class="absolute inset-0 bg-gradient-to-t from-[#17362D]/85 via-black/40 to-black/30" />
+        <div class="absolute inset-0 bg-gradient-to-t from-resort-forest/85 via-black/40 to-black/30" />
 
         <!-- Back Navigation -->
         <div class="relative z-10 mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
           <NuxtLink
             to="/rooms"
-            class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/25 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-xs transition hover:border-[#D4AF37] hover:text-[#D4AF37]"
+            class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/25 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-xs transition hover:border-resort-gold hover:text-resort-gold"
           >
             <span>←</span>
-            <span>All Accommodations</span>
+            <span>{{ msg('AllAccommodations') }}</span>
           </NuxtLink>
         </div>
 
         <div class="relative z-10 flex h-[calc(100%-64px)] items-center justify-center px-6 text-center text-white">
           <div class="max-w-3xl">
             <div class="mb-4 flex items-center justify-center gap-3">
-              <span class="h-px w-8 bg-[#D4AF37]" />
-              <p class="font-['Cinzel'] text-xs uppercase tracking-[0.35em] text-[#D4AF37]">
+              <span class="h-px w-8 bg-resort-gold" />
+              <p class="font-['Cinzel'] text-xs uppercase tracking-[0.35em] text-resort-gold">
                 Samlot Diamond Resort
               </p>
-              <span class="h-px w-8 bg-[#D4AF37]" />
+              <span class="h-px w-8 bg-resort-gold" />
             </div>
 
-            <h1 class="font-['Cinzel'] text-4xl font-medium tracking-wide sm:text-5xl md:text-6xl">
+            <h1 :lang="contentLanguage(room.name)" class="font-['Cinzel'] text-4xl font-medium tracking-wide sm:text-5xl md:text-6xl">
               {{ room.name }}
             </h1>
 
-            <p class="mt-4 font-['Cinzel'] text-lg text-[#D4AF37]">
+            <p class="type-price mt-4 font-['Cinzel'] text-lg text-resort-gold">
               ${{ Number(room.price_per_night || 0).toLocaleString() }}
               <span class="font-['Inter'] text-xs font-normal uppercase tracking-widest text-white/80">
-                / night
+                {{ msg('night') }}
               </span>
             </p>
           </div>
@@ -185,27 +186,27 @@ const amenityList = computed(() => {
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <!-- Key Specs Strip -->
           <div class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
-              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Bed Type</p>
-              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#17362D]">
+            <div class="rounded-2xl border border-resort-line bg-resort-surface p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">{{ msg('BedType') }}</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-resort-forest">
                 {{ room.bed_type || 'King Bed' }}
               </p>
             </div>
-            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
-              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Capacity</p>
-              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#17362D]">
+            <div class="rounded-2xl border border-resort-line bg-resort-surface p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">{{ msg('CapacityLink') }}</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-resort-forest">
                 {{ room.max_adults }} adults ? {{ room.max_children }} children
               </p>
             </div>
-            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
-              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Room Size</p>
-              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#17362D]">
+            <div class="rounded-2xl border border-resort-line bg-resort-surface p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">{{ msg('RoomSize') }}</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-resort-forest">
                 {{ room.size_sqm ? `${room.size_sqm} m²` : 'Spacious' }}
               </p>
             </div>
-            <div class="rounded-2xl border border-[#17362D]/10 bg-white p-4 shadow-xs">
-              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">Availability</p>
-              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-[#C8A45D]">
+            <div class="rounded-2xl border border-resort-line bg-resort-surface p-4 shadow-xs">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">{{ msg('Availability') }}</p>
+              <p class="mt-1 font-['Cinzel'] text-sm font-semibold text-resort-forest">
                 {{ availability ? `${availability.remaining_units} available` : 'Select dates' }}
               </p>
             </div>
@@ -215,18 +216,18 @@ const amenityList = computed(() => {
             <!-- Left Column -->
             <div class="space-y-8">
               <!-- About Card -->
-              <div class="rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
+              <div class="rounded-[2rem] border border-resort-line bg-resort-surface p-6 sm:p-8 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]">
                 <div class="mb-2 flex items-center gap-2.5">
-                  <span class="h-px w-6 bg-[#C8A45D]" />
-                  <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.25em] text-[#9E7C38]">
-                    Overview
+                  <span class="h-px w-6 bg-resort-gold" />
+                  <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.25em] text-resort-forest">
+                    {{ msg('Overview') }}
                   </p>
                 </div>
-                <h2 class="font-['Cinzel'] text-2xl font-medium text-[#17362D] sm:text-3xl">
-                  About This Accommodation
+                <h2 class="font-['Cinzel'] text-2xl font-medium text-resort-forest sm:text-3xl">
+                  {{ msg('AboutThisAccommodation') }}
                 </h2>
 
-                <p class="mt-5 whitespace-pre-line text-sm leading-8 text-neutral-600 sm:text-base">
+                <p :lang="contentLanguage(room.description)" class="mt-5 whitespace-pre-line text-sm leading-8 text-resort-muted sm:text-base">
                   {{ room.description || 'Relax surrounded by the peaceful mountains and orchards of Samlot Diamond Resort.' }}
                 </p>
               </div>
@@ -238,14 +239,14 @@ const amenityList = computed(() => {
               <!-- Amenities Card -->
               <div
                 v-if="amenityList.length"
-                class="rounded-[2rem] border border-[#17362D]/10 bg-white p-6 sm:p-8 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]"
+                class="rounded-[2rem] border border-resort-line bg-resort-surface p-6 sm:p-8 shadow-[0_10px_30px_-15px_rgba(23,54,45,0.10)]"
               >
                 <div class="mb-6">
-                  <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.25em] text-[#9E7C38]">
-                    Included Comforts
+                  <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.25em] text-resort-forest">
+                    {{ msg('IncludedComforts') }}
                   </p>
-                  <h3 class="mt-1 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
-                    Amenities
+                  <h3 class="mt-1 font-['Cinzel'] text-2xl font-medium text-resort-forest">
+                    {{ msg('Amenities') }}
                   </h3>
                 </div>
 
@@ -253,38 +254,39 @@ const amenityList = computed(() => {
                   <div
                     v-for="amenity in amenityList"
                     :key="amenity.key"
-                    class="flex items-center gap-3 rounded-2xl border border-[#17362D]/10 bg-[#FAF9F6] px-4 py-3 text-sm font-medium text-[#17362D]"
+                    class="flex items-center gap-3 rounded-2xl border border-resort-line bg-resort-ivory px-4 py-3 text-sm font-medium text-resort-forest"
                   >
-                    <span class="h-2 w-2 shrink-0 rounded-full bg-[#C8A45D]" />
+                    <span class="h-2 w-2 shrink-0 rounded-full bg-resort-gold" />
                     <span>{{ amenity.label }}</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <aside class="h-fit rounded-3xl border border-[#17362D]/10 bg-[#FAF9F6] p-6 lg:sticky lg:top-28">
-              <h2 class="font-['Cinzel'] text-xl text-[#17362D]">Plan your stay</h2>
-              <p class="mb-5 mt-2 text-sm text-neutral-700">${{ room.price_per_night }} listed nightly rate</p>
+            <aside class="h-fit rounded-3xl border border-resort-line bg-resort-ivory p-6 lg:sticky lg:top-28">
+              <h2 class="font-['Cinzel'] text-xl text-resort-forest">{{ msg('PlanYourStay') }}</h2>
+              <p class="mb-5 mt-2 text-sm text-resort-ink">${{ room.price_per_night }} listed nightly rate</p>
               <div class="space-y-3">
-                <ResortDatePicker v-model="checkIn" label="Check-in" />
-                <ResortDatePicker v-model="checkOut" label="Check-out" :min-date="checkIn" />
+                <ResortDatePicker v-model="checkIn" :label="msg('CheckIn')" />
+                <ResortDatePicker v-model="checkOut" :label="msg('CheckOut')" :min-date="checkIn" />
               </div>
               <button type="button" :disabled="!checkIn || checkOut <= checkIn || availabilityStatus === 'checking'"
-                class="mt-4 w-full rounded-full border border-[#17362D] px-4 py-3 text-sm text-[#17362D] disabled:opacity-50" @click="checkDates">
-                {{ availabilityStatus === 'checking' ? 'Checking…' : 'Check availability' }}
+                class="mt-4 w-full rounded-full border border-resort-forest px-4 py-3 text-sm text-resort-forest disabled:opacity-50" @click="checkDates">
+                {{ availabilityStatus === 'checking' ? msg('Checking') : msg('CheckAvailability') }}
               </button>
-              <p role="status" class="mt-3 text-sm text-neutral-700">
+              <p role="status" class="mt-3 text-sm text-resort-ink">
                 {{ availability?.available ? `${availability.remaining_units} available for your stay`
                   : availability?.message || (availabilityStatus === 'error' ? 'Availability could not be checked. Try again.' : '') }}
               </p>
+              <NuxtLink v-if="availability?.message === inquiryMessage" to="/contact" class="inline-flex min-h-11 items-center underline">{{ msg('ContactTheResort') }}</NuxtLink>
               <p v-if="!datesMatch || !guestsFit" class="mt-3 text-sm">
                 {{ !datesMatch ? 'Use the dates already in your cart or edit your stay.' : 'This room cannot fit your current guest count.' }}
               </p>
-              <button type="button" :disabled="!canAdd" class="mt-4 w-full rounded-full bg-[#17362D] px-4 py-3 text-sm text-white disabled:opacity-50" @click="addRoom">
-                Add room to cart
+              <button type="button" :disabled="!canAdd" class="mt-4 w-full rounded-full bg-resort-forest px-4 py-3 text-sm text-white disabled:opacity-50" @click="addRoom">
+                {{ msg('AddRoomToCart') }}
               </button>
               <p v-if="cartRoom" role="status" class="mt-2 text-sm">{{ cartRoom.quantity }} in your cart</p>
-              <NuxtLink to="/rooms#full-menu" class="mt-3 inline-block text-sm underline">Browse dining</NuxtLink>
+              <NuxtLink to="/rooms#full-menu" class="mt-3 inline-block text-sm underline">{{ msg('BrowseDining') }}</NuxtLink>
             </aside>
           </div>
         </div>

@@ -275,6 +275,7 @@ onBeforeUnmount(() => {
 
 const weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
+// retain the compact and photo variants for existing booking panels
 const triggerClass = computed(() => {
   if (props.variant === 'pill') {
     return 'w-full flex items-center justify-between gap-2 text-left cursor-pointer focus:outline-none'
@@ -282,7 +283,7 @@ const triggerClass = computed(() => {
   if (props.variant === 'glass') {
     return 'w-full flex items-center justify-between gap-3 rounded-xl sm:rounded-2xl bg-black/25 border border-white/15 px-4 py-3 sm:py-3.5 text-left text-white transition-all hover:border-white/30 hover:bg-black/35 focus:border-[#D4AF37] focus:outline-none backdrop-blur-md cursor-pointer'
   }
-  return 'w-full flex items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left text-sm text-slate-900 transition hover:border-[#1D3527] focus:border-[#1D3527] focus:outline-none cursor-pointer'
+  return 'resort-field w-full flex items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left text-sm text-slate-900 transition hover:border-[#1D3527] focus:border-[#1D3527] focus:outline-none cursor-pointer'
 })
 </script>
 

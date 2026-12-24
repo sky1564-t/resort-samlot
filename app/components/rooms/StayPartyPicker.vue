@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { kh, t } = useResortLanguage()
 const props = withDefaults(defineProps<{ maxAdults?: number; maxChildren?: number; maxRooms?: number; inline?: boolean }>(), {
   maxAdults: 50, maxChildren: 50, maxRooms: 20,
 })
@@ -9,10 +10,11 @@ const open = ref(false)
 const wrapper = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
 const popoverId = useId()
+// translate the labels without changing the selected counts
 const controls = computed(() => [
-  { label: 'Adults per room', count: adults, min: 1, max: props.maxAdults },
-  { label: 'Children per room', count: children, min: 0, max: props.maxChildren },
-  { label: 'Rooms', count: rooms, min: 1, max: props.maxRooms },
+  { label: t('Adults per room','មនុស្សធំក្នុងមួយបន្ទប់'), count: adults, min: 1, max: props.maxAdults },
+  { label: t('Children per room','កុមារក្នុងមួយបន្ទប់'), count: children, min: 0, max: props.maxChildren },
+  { label: t('Rooms','បន្ទប់'), count: rooms, min: 1, max: props.maxRooms },
 ])
 const guestCount = computed(() => (adults.value + children.value) * rooms.value)
 
@@ -41,22 +43,22 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissOutside
 
 <template>
   <div ref="wrapper" class="relative" @keydown.esc.stop="close">
-    <button ref="trigger" type="button" :aria-expanded="open" :aria-controls="open ? popoverId : undefined" :aria-label="`Guests and rooms: ${guestCount} total guests across ${rooms} ${rooms === 1 ? 'room' : 'rooms'}`" class="flex w-full items-center justify-between gap-3 min-h-11 rounded-2xl border border-[#17362D]/20 bg-white px-4 py-3 text-left text-sm text-[#17362D] focus-visible:outline-2 focus-visible:outline-[#A98235]" @click="toggle">
-      <span><strong>{{ guestCount }} {{ guestCount === 1 ? 'guest' : 'guests' }}</strong> &middot; {{ rooms }} {{ rooms === 1 ? 'room' : 'rooms' }}</span>
+    <button ref="trigger" type="button" :aria-expanded="open" :aria-controls="open ? popoverId : undefined" :aria-label="`Guests and rooms: ${guestCount} total guests across ${rooms} ${rooms === 1 ? 'room' : 'rooms'}`" class="resort-field justify-between gap-3 text-left" @click="toggle">
+      <span><strong>{{ guestCount }} {{ t(guestCount === 1 ? 'guest' : 'guests','នាក់') }}</strong> &middot; {{ rooms }} {{ t(rooms === 1 ? 'room' : 'rooms','បន្ទប់') }}</span>
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     <Transition enter-active-class="motion-safe:transition-opacity motion-safe:duration-150" leave-active-class="motion-safe:transition-opacity motion-safe:duration-150" enter-from-class="opacity-0" leave-to-class="opacity-0">
-      <div v-if="open" :id="popoverId" role="group" aria-label="Guests and rooms" class="mt-2 space-y-3 rounded-2xl border border-[#C8A45D]/40 bg-[#FAF9F6] p-3 text-[#17362D]" :class="inline ? '' : 'absolute inset-x-0 top-full z-30 shadow-xl sm:inset-x-auto sm:right-0 sm:w-72'">
+      <div v-if="open" :id="popoverId" role="group" aria-label="Guests and rooms" class="mt-2 space-y-3 rounded-2xl border border-resort-gold/40 bg-resort-ivory p-3 text-resort-forest" :class="inline ? '' : 'absolute inset-x-0 top-full z-30 shadow-xl sm:inset-x-auto sm:right-0 sm:w-72'">
         <div v-for="control in controls" :key="control.label" class="flex items-center justify-between gap-2">
           <span class="text-sm font-medium">{{ control.label }}</span>
           <div class="flex items-center gap-2">
-            <button type="button" data-stepper :aria-label="`Decrease ${control.label.toLowerCase()}`" :disabled="control.count.value <= control.min" class="size-11 rounded-full border border-[#17362D]/30 focus-visible:outline-2 disabled:opacity-40" @click="control.count.value--">&minus;</button>
+            <button type="button" data-stepper :aria-label="`Decrease ${control.label.toLowerCase()}`" :disabled="control.count.value <= control.min" class="size-11 rounded-full border border-resort-forest/30 focus-visible:outline-2 disabled:opacity-40" @click="control.count.value--">&minus;</button>
             <output class="min-w-5 text-center text-sm" :aria-label="control.label">{{ control.count.value }}</output>
-            <button type="button" data-stepper :aria-label="`Increase ${control.label.toLowerCase()}`" :disabled="control.count.value >= control.max" class="size-11 rounded-full bg-[#17362D] text-white focus-visible:outline-2 disabled:opacity-40" @click="control.count.value++">+</button>
+            <button type="button" data-stepper :aria-label="`Increase ${control.label.toLowerCase()}`" :disabled="control.count.value >= control.max" class="size-11 rounded-full bg-resort-forest text-white focus-visible:outline-2 disabled:opacity-40" @click="control.count.value++">+</button>
           </div>
         </div>
-        <p class="border-t border-[#17362D]/15 pt-3 text-xs">{{ guestCount }} total across {{ rooms }} {{ rooms === 1 ? 'room' : 'rooms' }}. Each room must fit the per-room guest count.</p>
-        <button type="button" class="min-h-11 w-full rounded-full bg-[#17362D] px-4 py-2 text-sm font-medium text-white" @click="close">Done</button>
+        <p class="border-t border-resort-line pt-3 text-xs"><span v-if="kh">ភ្ញៀវ {{ guestCount }} នាក់ សម្រាប់ {{ rooms }} បន្ទប់។ សូមពិនិត្យចំនួនភ្ញៀវក្នុងបន្ទប់នីមួយៗ។</span><span v-else>{{ guestCount }} total across {{ rooms }} {{ t(rooms === 1 ? 'room' : 'rooms','បន្ទប់') }}. Each room must fit the per-room guest count.</span></p>
+        <button type="button" class="min-h-11 w-full rounded-full bg-resort-forest px-4 py-2 text-sm font-medium text-white" @click="close">{{ t('Done','រួចរាល់') }}</button>
       </div>
     </Transition>
   </div>

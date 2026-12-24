@@ -8,6 +8,7 @@ export interface CartItem {
   quantity: number
   image?: string
   itemType?: 'stay' | 'food' | 'addon' | string
+  category?: string
   unitLabel?: string
   checkIn?: string
   checkOut?: string
@@ -17,7 +18,7 @@ export interface CartItem {
   lead_time?: string
 }
 
-const CART_STORAGE_KEY = 'samlot_diamond_cart_v1'
+
 
 export const getCartItemTotal = (item: CartItem): number => {
   const unitPrice = Number(item.price) || 0
@@ -28,7 +29,11 @@ export const getCartItemTotal = (item: CartItem): number => {
 
 let isListenerBound = false
 
+// share only supported selections across storefronts
 export const useCart = () => {
+  // keep hosted product ids out of the local checkout
+  const CART_STORAGE_KEY = import.meta.dev && useRuntimeConfig().public.hostedCatalog
+    ? 'samlot_catalog_preview_cart' : 'samlot_diamond_cart_v1'
   // Single shared cart state across the entire app
   const items = useState<CartItem[]>('samlot-unified-cart', () => [])
   const isInitialized = useState<boolean>('samlot-unified-cart-init', () => false)
@@ -42,13 +47,22 @@ export const useCart = () => {
     }
   }
 
+  const removedInvalid = useState('cart-invalid-lines', () => false)
+
+  // discard obsolete identifiers without clearing the rest of the saved cart
   const readFromStorage = (): CartItem[] => {
     if (!import.meta.client) return []
     try {
       const raw = localStorage.getItem(CART_STORAGE_KEY)
       if (!raw) return []
       const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed : []
+      if (!Array.isArray(parsed)) return []
+      const supported = parsed.filter(validCartId)
+      if (supported.length !== parsed.length) {
+        removedInvalid.value = true
+        writeToStorage(supported)
+      }
+      return supported
     } catch {
       return []
     }
@@ -110,8 +124,10 @@ export const useCart = () => {
     )
   )
 
+  // reject unsupported ids before merging quantities
   const addItem = (incoming: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
     initCart()
+    if (!validCartId(incoming)) return
     const qtyToAdd = Math.max(1, Number(incoming.quantity) || 1)
     const existingIndex = items.value.findIndex(
       (i) =>
@@ -157,6 +173,7 @@ export const useCart = () => {
   // update the stay selection while keeping food and other add-ons.
   const replaceStays = (stays: CartItem[]) => {
     initCart()
+    if (!stays.every(line => line.itemType === 'stay' && validCartId(line))) return
     items.value = [...foodAndAddonItems.value, ...stays]
     writeToStorage(items.value)
   }
@@ -170,6 +187,7 @@ export const useCart = () => {
     items,
     stayItems,
     foodAndAddonItems,
+    removedInvalid,
     itemCount,
     subtotal,
     initCart,

@@ -48,26 +48,37 @@ async function confirm() {
     submitting.value = false
   }
 }
+const { msg } = useResortLanguage()
+const invalid = reactive<Record<string, boolean>>({})
+// use native constraints for inline feedback without changing submission rules
+function checkField(event: Event) {
+  const field = event.target
+  if (field instanceof HTMLInputElement) invalid[field.name] = !field.validity.valid
+}
 </script>
 
 <template>
-  <section class="rounded-2xl border border-[#17362D]/10 bg-white p-5 sm:p-6">
-    <h2 class="font-['Cinzel'] text-xl">Guest details</h2>
-    <p v-if="!quote?.payment_methods?.length" class="mt-2 text-sm text-[#17362D]/75">Online payment is unavailable. Dining preparation requires verified payment.</p>
+  <section class="guest-fields rounded-2xl border border-resort-line bg-resort-surface p-5 sm:p-6">
+    <h2 class="font-['Cinzel'] text-xl">{{ msg('GuestDetails') }}</h2>
+    <p v-if="!quote?.payment_methods?.length" class="mt-2 text-sm text-resort-forest/75">{{ msg('OnlineUnavailable') }}</p>
     <p v-if="error" class="mt-3 text-sm text-red-800" role="alert">{{ error }}</p>
-    <p v-else-if="stale" class="mt-3 text-sm" role="status">Refresh pricing in the summary before confirming.</p>
-    <form class="mt-4" @submit.prevent="confirm">
+    <p v-else-if="stale" class="mt-3 text-sm" role="status">{{ msg('RefreshQuote') }}</p>
+    <form @invalid.capture="checkField" @focusout="checkField" @input="checkField" class="mt-4" @submit.prevent="confirm">
       <fieldset :disabled="submitting" class="grid gap-4 sm:grid-cols-2">
-        <label class="text-sm">First name<input v-model.trim="guest.first_name" required maxlength="100" autocomplete="given-name" class="mt-1 w-full rounded-xl border border-[#17362D]/20 p-2.5"></label>
-        <label class="text-sm">Last name<input v-model.trim="guest.last_name" required maxlength="100" autocomplete="family-name" class="mt-1 w-full rounded-xl border border-[#17362D]/20 p-2.5"></label>
-        <label class="text-sm">Phone<input v-model.trim="guest.phone" required type="tel" maxlength="30" autocomplete="tel" class="mt-1 w-full rounded-xl border border-[#17362D]/20 p-2.5"></label>
-        <label class="text-sm">Email (optional)<input v-model.trim="guest.email" type="email" maxlength="254" autocomplete="email" class="mt-1 w-full rounded-xl border border-[#17362D]/20 p-2.5"></label>
-        <label v-if="quote?.payment_methods?.length" class="text-sm sm:col-span-2">Payment method
+        <label class="text-sm">{{ msg('FirstName') }} *<input name="first_name" :aria-invalid="!!invalid.first_name" aria-describedby="error-first_name" v-model.trim="guest.first_name" required maxlength="100" autocomplete="given-name" class="mt-1 w-full rounded-xl border border-resort-forest/20 p-2.5"><small id="error-first_name" role="alert" class="block text-red-800">{{ invalid.first_name ? msg('CheckField') : '' }}</small></label>
+        <label class="text-sm">{{ msg('LastName') }} *<input name="last_name" :aria-invalid="!!invalid.last_name" aria-describedby="error-last_name" v-model.trim="guest.last_name" required maxlength="100" autocomplete="family-name" class="mt-1 w-full rounded-xl border border-resort-forest/20 p-2.5"><small id="error-last_name" role="alert" class="block text-red-800">{{ invalid.last_name ? msg('CheckField') : '' }}</small></label>
+        <h3 class="sm:col-span-2">{{ msg('ContactDetails') }}</h3>
+        <label class="text-sm">{{ msg('Phone') }} *<input name="phone" :aria-invalid="!!invalid.phone" aria-describedby="error-phone" v-model.trim="guest.phone" required type="tel" maxlength="30" autocomplete="tel" class="mt-1 w-full rounded-xl border border-resort-forest/20 p-2.5"><small id="error-phone" role="alert" class="block text-red-800">{{ invalid.phone ? msg('CheckField') : '' }}</small></label>
+        <label class="text-sm">{{ msg('EmailOptional') }}<input name="email" :aria-invalid="!!invalid.email" aria-describedby="error-email" v-model.trim="guest.email" type="email" maxlength="254" autocomplete="email" class="mt-1 w-full rounded-xl border border-resort-forest/20 p-2.5"><small id="error-email" role="alert" class="block text-red-800">{{ invalid.email ? msg('CheckField') : '' }}</small></label>
+        <label v-if="quote?.payment_methods?.length" class="text-sm sm:col-span-2">{{ msg('PaymentMethod') }}
           <select v-model="paymentMethod" :disabled="!!attemptedToken" class="mt-1 block w-full rounded-xl border p-2">
-            <option v-for="method in quote.payment_methods" :key="method" :value="method">{{ method === 'bank_transfer' ? 'Bank transfer' : 'Bakong KHQR' }}</option>
+            <option v-for="method in quote.payment_methods" :key="method" :value="method">{{ method === 'test_payment' ? msg('DemoPay') : method === 'bank_transfer' ? msg('BankTransfer') : method === 'bakong_khqr' ? 'Bakong KHQR' : method }}</option>
           </select>
         </label>
-        <button type="submit" :disabled="!quote || rejected || (stale && !retrying)" class="rounded-full bg-[#17362D] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{{ submitting ? 'Confirming...' : 'Confirm reservation' }}</button>
+        <p v-if="paymentMethod === 'test_payment'" class="sm:col-span-2 text-sm">{{ msg('DemoNotice') }}</p>
+        <div v-if="quote" class="flex justify-between sm:col-span-2 font-semibold"><span>{{ msg('Total') }}</span><span>{{ quote.currency }} {{ quote.total }}</span></div>
+        <CheckoutLinks class="sm:col-span-2" />
+        <button type="submit"  :disabled="!quote || rejected || (stale && !retrying)" class="rounded-full bg-resort-forest px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{{ submitting ? msg('Confirming') : paymentMethod === 'test_payment' ? msg('ContinueToPayment') : quote?.lines.length ? msg('ConfirmReservation') : msg('ConfirmOrder') }}</button>
       </fieldset>
     </form>
   </section>

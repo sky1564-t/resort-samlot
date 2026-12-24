@@ -1,12 +1,21 @@
+import { guestMessage } from '../../app/utils/publicCommerce'
+
 const SESSION_COOKIE = 'samlot_checkout'
 const MEAL_BOOKING_COOKIE = 'samlot_meal_booking'
 const CHECKOUT_CODE = /^SDR-[A-F0-9]{6}$/
 const ORDER_CODE = /^(?:SDR-[A-F0-9]{6}|DNR-[A-F0-9]{32})$/
 const VERIFIER = /^[A-Za-z0-9_-]{43}$/
 
+// keep checkout responses scoped to the guest and translate inventory errors
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const config = useRuntimeConfig(event)
+  if (import.meta.dev && config.public.hostedCatalog && getMethod(event) === 'POST') {
+    throw createError({
+      statusCode: 409,
+      data: { detail: 'This preview uses the hosted catalog. Use the local site to test checkout.' },
+    })
+  }
   const method = getMethod(event)
   if (method !== 'GET' && method !== 'POST') {
     throw createError({ statusCode: 405 })
@@ -35,11 +44,18 @@ export default defineEventHandler(async (event) => {
   const creating = action === 'create'
   const quoting = action === 'quote'
   const slots = action === 'meal-slots'
-  const sharedVerify = action === 'shared-payment-verify'
+  // only the isolated development origin may request simulated settlement
+  const simulate = action === 'test-payment-confirm'
+  if (simulate && !(import.meta.dev && config.public.localMediaOnly &&
+    ['127.0.0.1', 'localhost'].includes(origin.hostname) &&
+    ['http://django:8000/api', 'http://127.0.0.1:8300/api'].includes(config.apiInternalBase))) {
+    throw createError({ statusCode: 404 })
+  }
+  const sharedVerify = simulate || action === 'shared-payment-verify'
   const [bookingCode = '', bookingVerifier = ''] = (getCookie(event, MEAL_BOOKING_COOKIE) || '').split('.')
   const previousBooking = CHECKOUT_CODE.test(bookingCode) && VERIFIER.test(bookingVerifier)
     ? bookingVerifier : CHECKOUT_CODE.test(code) && VERIFIER.test(verifier) ? verifier : ''
-  if (!['create', 'quote', 'meal-slots', 'shared-payment-verify', 'status', 'update', 'verify'].includes(action)) {
+  if (!['create', 'quote', 'meal-slots', 'shared-payment-verify', 'test-payment-confirm', 'status', 'update', 'verify'].includes(action)) {
     throw createError({ statusCode: 400 })
   }
   if (!creating && !quoting && !slots && (
@@ -59,10 +75,11 @@ export default defineEventHandler(async (event) => {
   const base = (config.apiInternalBase || config.public.apiBase).replace(/\/+$/, '')
   // forward only the checkout verifier and the specific command payload.
   const response = await $fetch.raw<{
+    detail?: string
     booking_code?: string
   }>(base + path, {
     method,
-    body: creating || quoting || slots || action === 'update' ? body?.payload : undefined,
+    body: simulate ? { simulate: true } : creating || quoting || slots || action === 'update' ? body?.payload : undefined,
     headers,
     redirect: 'error',
     ignoreResponseError: true,
@@ -91,6 +108,7 @@ export default defineEventHandler(async (event) => {
     }
   }
   if (response.status >= 400) {
+    if (typeof data?.detail === 'string') data.detail = guestMessage(data.detail)
     // expose structured validation errors while hiding upstream infrastructure details.
     throw createError({
       statusCode: response.status < 500 ? response.status : 502,

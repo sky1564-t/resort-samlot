@@ -89,12 +89,12 @@ const handlePay = async () => {
 </script>
 
 <template>
-  <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+  <div class="rounded-2xl border border-slate-200 bg-resort-surface p-6 shadow-sm">
     <div v-if="paymentResult" class="py-6 text-center space-y-3">
       <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-xl font-bold">
         ✓
       </div>
-      <h3 class="font-serif text-xl font-bold text-[#1D3527]">Payment Submitted</h3>
+      <h3 class="font-serif text-xl font-bold text-resort-forest">Payment Submitted</h3>
       <p class="text-sm text-slate-600">
         Reference: <span class="font-mono font-semibold text-slate-900">{{ paymentResult.reference }}</span>
       </p>
@@ -106,12 +106,12 @@ const handlePay = async () => {
     <form v-else @submit.prevent="handlePay" class="space-y-5">
       <div class="flex items-center justify-between border-b border-slate-100 pb-4">
         <div>
-          <h3 class="font-serif text-xl font-bold text-[#1D3527]">Complete Payment</h3>
+          <h3 class="font-serif text-xl font-bold text-resort-forest">Complete Payment</h3>
           <p class="text-xs text-slate-500">Samlot Diamond Resort</p>
         </div>
         <div class="text-right">
           <p class="text-xs uppercase tracking-wider text-slate-400">Total</p>
-          <p class="text-xl font-bold text-[#1D3527]">
+          <p class="type-price text-xl font-bold text-resort-forest">
             {{ props.currency === 'KHR' ? `${props.amount.toLocaleString()} ៛` : `$${props.amount.toFixed(2)}` }}
           </p>
         </div>
@@ -135,7 +135,7 @@ const handlePay = async () => {
           :class="[
             'rounded-xl border py-2.5 px-3 text-xs font-semibold transition cursor-pointer',
             form.method === opt.id
-              ? 'border-[#1D3527] bg-[#1D3527] text-[#D4AF37]'
+              ? 'border-resort-forest bg-resort-forest text-resort-gold'
               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
           ]"
         >
@@ -144,8 +144,8 @@ const handlePay = async () => {
       </div>
 
       <!-- KHQR / Bank Details -->
-      <div v-if="form.method === 'khqr' || form.method === 'bank_transfer'" class="rounded-xl bg-[#F8F7F4] p-4 text-center space-y-2 border border-slate-200">
-        <p class="text-xs font-semibold uppercase tracking-wider text-[#1D3527]">
+      <div v-if="form.method === 'khqr' || form.method === 'bank_transfer'" class="rounded-xl bg-resort-ivory p-4 text-center space-y-2 border border-slate-200">
+        <p class="text-xs font-semibold uppercase tracking-wider text-resort-forest">
           Scan KHQR or Transfer To
         </p>
         <p class="text-sm font-medium text-slate-800">ABA Bank — Samlot Diamond Resort</p>
@@ -183,7 +183,7 @@ const handlePay = async () => {
       <button
         type="submit"
         :disabled="submitting"
-        class="w-full rounded-full bg-[#1D3527] py-3 text-sm font-semibold text-[#D4AF37] hover:bg-[#2b4e38] disabled:opacity-60 cursor-pointer"
+        class="w-full rounded-full bg-resort-forest py-3 text-sm font-semibold text-white hover:bg-resort-mountain disabled:opacity-60 cursor-pointer"
       >
         {{ submitting ? 'Submitting...' : 'Confirm Payment' }}
       </button>

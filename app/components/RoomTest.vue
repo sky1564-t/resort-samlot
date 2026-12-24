@@ -35,6 +35,7 @@ const searching = ref(false)
 const searchError = ref('')
 let searchVersion = 0
 const changed = computed(() => !applied.value || JSON.stringify(search) !== JSON.stringify(applied.value))
+const { kh, t, msg } = useResortLanguage()
 const nights = computed(() => stayNights(search.start, search.end))
 const selectedCount = computed(() => Object.values(quantities.value).reduce((sum, value) => sum + value, 0))
 const remaining = (id: number) => inventory.value[id]?.remaining_units ?? 0
@@ -42,7 +43,8 @@ const capacityFits = (room: Room) => room.max_adults >= search.adults && room.ma
 const eligibleRooms = computed(() => rooms.value.filter(capacityFits))
 const totalAvailable = computed(() => eligibleRooms.value.reduce((sum, room) => sum + remaining(room.id), 0))
 const hasAvailabilityFailure = computed(() => eligibleRooms.value.some(room => inventory.value[room.id] === null))
-const hasInventoryReview = computed(() => eligibleRooms.value.some(room => ['unreconciled', 'inventory_review'].includes(inventory.value[room.id]?.inventory_status || '')))
+// distinguish a listing needing confirmation from a fully booked stay
+const hasInventoryReview = computed(() => eligibleRooms.value.some(room => needsInquiry(inventory.value[room.id]?.inventory_status)))
 const selection = computed(() => ({
   check_in: search.start,
   check_out: search.end,
@@ -159,6 +161,15 @@ watch(() => JSON.stringify(stayItems.value.map(item => [item.id, item.quantity])
 // restore dates and guests from saved rooms, then check the resort's current inventory.
 onMounted(() => {
   initCart()
+  // use the homepage search without rewriting the saved cart
+  const incoming = useState<typeof search | null>('home-stay-search')
+  if (incoming.value) {
+    Object.assign(search, incoming.value)
+    incoming.value = null
+    restoreQuantities()
+    void searchStays()
+    return
+  }
   const savedStay = stayItems.value[0]
   const savedStart = savedStay?.checkIn || search.start
   search.start = savedStart >= today.value && addStayDays(savedStart, 1) ? savedStart : today.value
@@ -176,92 +187,101 @@ onMounted(() => {
 onBeforeUnmount(() => { searchVersion++ })
 watch(rooms, () => { if (import.meta.client && rooms.value.length) void searchStays() })
 
+// show localized availability without exposing staff diagnostics
 function roomStatus(room: Room) {
-  if (!capacityFits(room)) return 'Exceeds the guest capacity per room'
-  if (searching.value) return 'Checking the full stay...'
-  if (changed.value) return 'Search to check availability'
+  if (!capacityFits(room)) return msg('ExceedsTheGuestCapacityPerRoom')
+  if (searching.value) return msg('CheckingTheFullStay')
+  if (changed.value) return msg('SearchToCheckAvailability')
   const result = inventory.value[room.id]
-  if (!result) return 'Availability could not be checked'
-  if (result.inventory_status === 'unreconciled' || result.inventory_status === 'inventory_review') return 'Inventory needs staff review'
-  if (remaining(room.id) === 0) return 'No rooms free for the full stay'
-  return `${remaining(room.id)} ${remaining(room.id) === 1 ? 'room' : 'rooms'} available for the full stay`
+  if (!result) return msg('AvailabilityCouldNotBeChecked')
+  if (needsInquiry(result.inventory_status)) return msg('AskResort')
+  if (remaining(room.id) === 0) return msg('NoRoomsFreeForTheFullStay')
+  return `${remaining(room.id)} ${remaining(room.id) === 1 ? msg('Room') : msg('RoomPlural')} ${msg('FullStay')}`
 }
 </script>
 
 <template>
-  <section id="accommodations" class="bg-white px-4 pb-24 pt-12 font-['Inter',sans-serif] text-neutral-900 sm:px-6 lg:px-8">
+  <section id="accommodations" class="bg-resort-ivory px-4 pb-24 pt-12 font-['Inter',sans-serif] text-resort-ink sm:px-6 lg:px-8">
     <div class="mx-auto max-w-7xl">
       <!-- Our Rooms Section Header -->
       <div class="mb-10 text-center">
-        <p class="mb-2 font-['Cinzel'] text-xs uppercase tracking-[0.28em] text-[#C8A45D]">
-          {{ hero?.eyebrow || 'Mountain Sanctuary' }}
+        <p :lang="hero?.eyebrow ? contentLanguage(hero.eyebrow) : undefined" class="mb-2 font-['Cinzel'] text-xs uppercase tracking-[0.28em] text-resort-forest">
+          {{ hero?.eyebrow || msg('MountainSanctuary') }}
         </p>
-        <h2 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl font-medium text-[#17362D]">
-          {{ hero?.title || 'Our Rooms' }}
+        <h2 :lang="hero?.title ? contentLanguage(hero.title) : undefined" class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl font-medium text-resort-forest">
+          {{ hero?.title || msg('OurRooms') }}
         </h2>
 
       </div>
-      <form aria-label="Search accommodations" class="mb-8 rounded-3xl border border-[#17362D]/15 bg-[#FAF9F6] p-4 shadow-sm sm:p-5" @submit.prevent="searchStays">
+      <form :aria-label="msg('SearchAccommodations')" class="resort-card !overflow-visible mb-8 p-4 sm:p-5" @submit.prevent="searchStays">
         <div class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_auto]">
           <div>
-            <p class="mb-1 text-sm font-medium text-[#17362D]">Check-in</p>
-            <ResortDatePicker v-model="search.start" label="Check-in" :min-date="today" :reference-date="today" :range-start="search.start" :range-end="search.end" />
+            <p class="mb-1 text-sm font-medium text-resort-forest">{{ msg('CheckIn') }}</p>
+            <ResortDatePicker v-model="search.start" :label="msg('CheckIn')" :min-date="today" :reference-date="today" :range-start="search.start" :range-end="search.end" />
           </div>
           <div>
-            <p class="mb-1 text-sm font-medium text-[#17362D]">Check-out</p>
-            <ResortDatePicker v-model="search.end" label="Check-out" :disabled="!addStayDays(search.start, 1)" :min-date="addStayDays(search.start, 1)" :max-date="addStayDays(search.start, 90)" :reference-date="today" :range-start="search.start" :range-end="search.end" />
+            <p class="mb-1 text-sm font-medium text-resort-forest">{{ msg('CheckOut') }}</p>
+            <ResortDatePicker v-model="search.end" :label="msg('CheckOut')" :disabled="!addStayDays(search.start, 1)" :min-date="addStayDays(search.start, 1)" :max-date="addStayDays(search.start, 90)" :reference-date="today" :range-start="search.start" :range-end="search.end" />
           </div>
           <div>
-            <p class="mb-1 text-sm font-medium text-[#17362D]">Guests and rooms</p>
+            <p class="mb-1 text-sm font-medium text-resort-forest">{{ msg('GuestsAndRooms') }}</p>
             <StayPartyPicker v-model:adults="search.adults" v-model:children="search.children" v-model:rooms="search.rooms" />
           </div>
-          <button type="submit" :disabled="searching || pending" class="inline-flex items-center justify-center gap-2 rounded-full bg-[#17362D] px-6 py-3 text-sm font-semibold text-white motion-safe:transition-colors hover:bg-[#244D40] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60">
+          <button type="submit" :disabled="searching || pending" class="resort-action">
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
-            {{ searching ? 'Searching?' : 'Search stays' }}
+            {{ searching ? msg('Searching') : msg('SearchStays') }}
           </button>
         </div>
-        <p class="mt-3 text-sm text-[#17362D]/80" aria-live="polite">{{ nights >= 1 && nights <= 90 ? `${nights} ${nights === 1 ? 'night' : 'nights'}` : 'Select your stay dates' }} &middot; Cambodia time</p>
+        <p class="stay-meta" :lang="kh ? 'km' : 'en'">
+          <strong aria-live="polite" aria-atomic="true">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" /></svg>
+            {{ nights >= 1 && nights <= 90
+              ? t(nights + (nights === 1 ? ' night' : ' nights'), nights + ' យប់')
+              : t('Select your stay dates', 'ជ្រើសរើសថ្ងៃស្នាក់នៅ') }}
+          </strong>
+          <span>{{ t('Cambodia time', 'ម៉ោងកម្ពុជា') }}</span>
+        </p>
         <p v-if="searchError" role="alert" class="mt-2 text-sm text-red-800">{{ searchError }}</p>
       </form>
 
       <div class="grid gap-8">
         <div aria-live="polite" :aria-busy="searching || pending">
-          <div v-if="!searching && !pending && !error && rooms.length" class="mb-5 text-sm text-[#17362D]">
-            <p v-if="changed && !searchError">Search stays to check your updated dates and guests.</p>
+          <div v-if="!searching && !pending && !error && rooms.length" class="mb-5 text-sm text-resort-forest">
+            <p v-if="changed && !searchError">{{ msg('SearchStaysToCheckYourUpdatedDatesAndG') }}</p>
             <template v-else-if="!changed">
-              <p v-if="!eligibleRooms.length">No accommodation fits this guest count per room. Adjust guests per room or increase your room count and distribute your party.</p>
-              <p v-else-if="totalAvailable">{{ totalAvailable }} {{ totalAvailable === 1 ? 'room' : 'rooms' }} confirmed free for the full stay<span v-if="totalAvailable < search.rooms">. You requested {{ search.rooms }}.</span><span v-else>.</span></p>
-              <p v-else-if="!hasInventoryReview && !hasAvailabilityFailure">No rooms are free for the full stay. Try different dates.</p>
-              <p v-if="hasInventoryReview" class="mt-1">Some accommodation inventory needs staff review before it can be booked.</p>
-              <p v-if="hasAvailabilityFailure" class="mt-1">Some availability checks failed. <button type="button" class="underline" @click="searchStays">Try again</button></p>
+              <p v-if="!eligibleRooms.length">{{ msg('NoFit') }}</p>
+              <p v-else-if="totalAvailable">{{ totalAvailable }} {{ totalAvailable === 1 ? msg('Room') : msg('RoomPlural') }} {{ msg('FullStay') }}<span v-if="totalAvailable < search.rooms">. {{ msg('RequestedRooms') }} {{ search.rooms }}.</span><span v-else>.</span></p>
+              <p v-else-if="!hasInventoryReview && !hasAvailabilityFailure">{{ msg('SoldOut') }}</p>
+              <p v-if="hasInventoryReview" class="mt-1">{{ msg('NeedReview') }}<NuxtLink to="/contact" class="underline">{{ msg('AskAboutAvailability') }}</NuxtLink></p>
+              <p v-if="hasAvailabilityFailure" class="mt-1">{{ msg('CheckFailed') }}<button type="button" class="underline" @click="searchStays">{{ msg('TryAgain') }}</button></p>
             </template>
           </div>
-          <div v-if="error" role="alert" class="rounded-2xl bg-white p-5">
-            Rooms could not be loaded. <button type="button" class="underline" @click="refresh()">Try again</button>
+          <div v-if="error" role="alert" class="resort-state">
+            Rooms could not be loaded. <button type="button" class="underline" @click="refresh()">{{ msg('TryAgain') }}</button>
           </div>
-          <p v-else-if="pending" class="rounded-2xl bg-white p-5">Loading accommodations…</p>
-          <p v-else-if="!rooms.length" class="rounded-2xl bg-white p-5">No accommodations are currently listed.</p>
+          <p v-else-if="pending" aria-busy="true" role="status" class="resort-state">Loading accommodations…</p>
+          <p v-else-if="!rooms.length" class="resort-state">No accommodations are currently listed.</p>
           <div v-else class="grid gap-6 md:grid-cols-3">
-            <article v-for="room in rooms" :key="room.slug" class="flex min-w-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_12px_32px_-12px_rgba(23,54,45,0.16)] motion-safe:transition-shadow hover:shadow-[0_18px_40px_-12px_rgba(23,54,45,0.22)]">
+            <article v-for="room in rooms" :key="room.slug" class="resort-card flex flex-col">
               <RoomPhotoGallery :room="room" :sizes="roomImageSizes" />
-              <div class="flex flex-1 flex-col p-6">
+              <div class="flex flex-1 flex-col p-[var(--card-pad)]">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 class="font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
-                  <p class="text-sm"><strong>{{ money((!changed && inventory[room.id]?.nightly_rate) || room.price_per_night) }}</strong> / night<span v-if="changed || !inventory[room.id]?.nightly_rate" class="block text-xs text-neutral-600">Listed rate</span></p>
+                  <h2 :lang="contentLanguage(room.name)" class="type-product font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
+                  <p class="text-sm"><strong class="type-price">{{ money((!changed && inventory[room.id]?.nightly_rate) || room.price_per_night) }}</strong> {{ msg('night') }}<span v-if="changed || !inventory[room.id]?.nightly_rate" class="block text-xs text-resort-muted">{{ msg('ListedRate') }}</span></p>
                 </div>
-                <p class="mt-2 text-sm text-neutral-700">{{ room.max_adults }} adults · {{ room.max_children }} children<span v-if="room.bed_type"> · {{ room.bed_type }}</span></p>
+                <p class="mt-2 text-sm text-resort-ink">{{ room.max_adults }} {{ msg('AdultPlural') }} · {{ room.max_children }} {{ msg('ChildPlural') }}<span v-if="room.bed_type"> · {{ room.bed_type }}</span></p>
                 <details v-if="room.amenities?.length" class="mt-3 text-sm">
-                  <summary class="cursor-pointer font-medium">Amenities</summary>
-                  <ul class="mt-2 list-disc space-y-1 pl-5 text-neutral-700"><li v-for="amenity in room.amenities" :key="amenity">{{ amenity }}</li></ul>
+                  <summary class="cursor-pointer font-medium">{{ msg('Amenities') }}</summary>
+                  <ul class="mt-2 list-disc space-y-1 pl-5 text-resort-ink"><li v-for="amenity in room.amenities" :key="amenity">{{ amenity }}</li></ul>
                 </details>
                 <div class="mt-auto pt-4">
-                  <p class="text-sm" :class="!changed && !remaining(room.id) ? 'text-amber-900' : 'text-[#17362D]'">{{ roomStatus(room) }}</p>
-                  <div class="mt-3 flex items-center justify-between gap-3 border-t border-[#17362D]/10 pt-3">
-                    <span class="text-sm font-medium">{{ quantities[room.id] ? 'Rooms selected' : 'Add room' }}</span>
+                  <p class="resort-availability text-sm" :data-review="changed || searching ? 'unknown' : String(!remaining(room.id))">{{ roomStatus(room) }}</p>
+                  <div class="mt-3 flex items-center justify-between gap-3 border-t border-resort-line pt-3">
+                    <span class="text-sm font-medium">{{ quantities[room.id] ? msg('RoomsSelected') : msg('AddRoom') }}</span>
                     <div class="flex items-center gap-3">
-                      <button type="button" :aria-label="`Remove one ${room.name} room`" :disabled="!quantities[room.id]" class="size-10 rounded-full border border-[#17362D]/30 disabled:opacity-40" @click="adjust(room, -1)">−</button>
+                      <button type="button" :aria-label="`Remove one ${room.name} room`" :disabled="!quantities[room.id]" class="size-11 rounded-full border border-resort-forest/30 disabled:opacity-40" @click="adjust(room, -1)">−</button>
                       <output class="min-w-4 text-center">{{ quantities[room.id] ?? 0 }}</output>
-                      <button type="button" :aria-label="`Add one ${room.name} room`" :disabled="!canAdd(room)" class="size-10 rounded-full bg-[#17362D] text-white disabled:opacity-40" @click="adjust(room, 1)">+</button>
+                      <button type="button" :aria-label="`Add one ${room.name} room`" :disabled="!canAdd(room)" class="size-11 rounded-full bg-resort-forest text-white disabled:opacity-40" @click="adjust(room, 1)">+</button>
                     </div>
                   </div>
                 </div>
@@ -269,22 +289,45 @@ function roomStatus(room: Room) {
             </article>
           </div>
         </div>
-        <div v-if="selectedCount && !changed" class="border-t border-[#17362D]/15 py-3 text-sm text-[#17362D]">
+        <div v-if="selectedCount && !changed" class="border-t border-resort-line py-3 text-sm text-resort-forest">
           <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
             <p><strong class="font-semibold">{{ selectedCount }} of {{ search.rooms }} rooms selected</strong>
-              <span class="ml-1 text-[#17362D]/75">&middot; {{ selectedCount * (search.adults + search.children) }} {{ selectedCount * (search.adults + search.children) === 1 ? 'guest' : 'guests' }}</span>
+              <span class="ml-1 text-resort-forest/75">&middot; {{ selectedCount * (search.adults + search.children) }} {{ selectedCount * (search.adults + search.children) === 1 ? 'guest' : 'guests' }}</span>
             </p>
             <p v-if="quote && !selectionTooLarge && !quoting && !quoteError" class="flex flex-wrap items-baseline gap-x-2">
-              <span class="text-[#17362D]/75">{{ quote.nights }} {{ quote.nights === 1 ? 'night' : 'nights' }}</span>
+              <span class="text-resort-forest/75">{{ quote.nights }} {{ quote.nights === 1 ? 'night' : 'nights' }}</span>
               <strong class="font-semibold tabular-nums">Total {{ money(quote.total) }}</strong>
             </p>
           </div>
           <p v-if="selectionTooLarge" role="status" class="mt-2">Reduce or remove unavailable room selections to update your cart.</p>
           <p v-else-if="quoting" role="status" class="mt-2">Checking prices and availability&hellip;</p>
-          <p v-else-if="quoteError" role="alert" class="mt-2 text-red-800">{{ quoteError }} <button type="button" class="underline" @click="refreshQuote()">Retry quote</button></p>
-          <button v-if="hasUnsavedStay && quote && !selectionTooLarge" type="button" class="mt-3 min-h-11 rounded-md bg-[#17362D] px-4 text-white" @click="saveSelection(quote)">Update rooms in cart</button>
+          <p v-else-if="quoteError" role="alert" class="mt-2 text-red-800">{{ quoteError }} <button type="button" class="underline" @click="refreshQuote()">{{ msg('RetryQuote') }}</button></p>
+          <button v-if="hasUnsavedStay && quote && !selectionTooLarge" type="button" class="resort-action mt-3" @click="saveSelection(quote)">{{ msg('UpdateRoomsInCart') }}</button>
         </div>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.stay-meta {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 12px;
+  margin-top:14px;
+  font:400 13px/1.7 var(--font-ui);
+  color:var(--resort-muted);
+}
+.stay-meta strong {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:3px 10px;
+  border-radius:8px;
+  background:var(--resort-sage);
+  color:var(--resort-forest);
+  font-weight:600;
+}
+.stay-meta svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8 }
+</style>

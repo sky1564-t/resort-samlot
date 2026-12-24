@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import StayDiningCart from '~/components/StayDiningCart.vue'
 useHead({
-  title: 'Stays, Dining & Offers | Samlot Diamond Resort',
+  title: 'Stays, Dining & Orchard | Samlot Diamond Resort',
 })
 
 const { initCart } = useCart()
@@ -10,10 +10,12 @@ const { initCart } = useCart()
 onMounted(() => {
   initCart()
 })
+const { msg } = useResortLanguage()
 </script>
 
 <template>
-  <div class="w-full overflow-x-clip bg-[#FAF9F6] text-neutral-900">
+  <div class="w-full overflow-x-clip bg-resort-ivory text-resort-ink">
+    <h1 class="sr-only">{{ msg('StaysDiningOrchard') }}</h1>
     <RestaurantPage />
     <RoomTest />
     <OffersPage />
