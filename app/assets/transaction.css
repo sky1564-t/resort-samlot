@@ -1,0 +1,90 @@
+.transaction {
+  --pine: #103c30;
+  --leaf: #245747;
+  --brass: #c5a46d;
+  --rule: #dce3dd;
+  color: #292f29;
+  background: #f7f4ec;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.transaction :is(h1,h2,h3) { color: var(--pine); margin-top: 0 }
+.transaction h1 { font-size: clamp(26px, 3vw, 36px); line-height: 1.35 }
+.transaction :is(section,form,aside,fieldset,div) { min-width: 0 }
+.transaction :is(form#stay-checkout-form,section.bg-resort-surface,aside.bg-resort-surface,.guest-fields) {
+  border-radius: 12px;
+  border-color: var(--rule);
+  box-shadow: 0 5px 20px #103c3006;
+}
+.transaction :is(.selection,aside,.guest-fields,.meal-box) :is(h2,h3),
+.transaction .selection header h2 { font: 600 18px/1.55 var(--font-ui); letter-spacing: 0 }
+.transaction .selection h3 { font-size: 16px }
+.transaction .selection header { padding-block: 12px; min-height: 54px }
+.transaction .selection li { padding-block: 16px }
+.transaction .selection li img { aspect-ratio: 1; height: auto; object-fit: cover }
+.transaction .selection li div:has(>output) { border-radius: 9px; gap: 0; padding: 0 }
+.transaction .selection output { font-size: 14px }
+.transaction .rate, .transaction .verified { font-size: 13px; color: #52665d; margin-top: 4px }
+.transaction .verified { color: var(--leaf); margin-block: 12px }
+.transaction .meal-box > label { display: flex; gap: 10px; align-items: center; cursor: pointer; min-height: 44px }
+.transaction .meal-box input[type=checkbox] { order: 1; margin-left: auto; accent-color: var(--pine) }
+.transaction .meal-box { padding-block: 12px 16px }
+.transaction .guest-fields h3 { font-size: 15px; padding-top: 12px; border-top: 1px solid var(--rule) }
+.transaction :is(.guest-fields,.method-box,.meal-box) label { font-weight: 550; color: var(--pine) }
+.transaction :is(.guest-fields,.meal-box) :is(input:not([type=checkbox]),textarea,select) {
+  display: block; box-sizing: border-box; max-width: 100%; min-width: 0; min-height: 46px;
+  padding: 10px 12px; background: white; border: 1px solid #bccbc1; border-radius: 8px;
+  font: 400 16px/1.5 var(--font-ui);
+}
+.transaction input[aria-invalid=true] { border-color: #a33124 !important }
+.transaction :focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px }
+.transaction button { min-height: 44px }
+.transaction :is(button[type=submit],button.bg-resort-forest) { background: var(--pine); border-radius: 8px; color: white }
+.transaction :is(button[type=submit],button.bg-resort-forest):enabled:hover { background: var(--leaf) }
+.transaction .checkout-steps { display: flex; margin: 0 0 24px; padding: 14px 0; border-block: 1px solid var(--rule) }
+.transaction .checkout-steps li {
+  display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; color: #56655d;
+}
+.transaction .checkout-steps li:not(:last-child) { flex: auto }
+.transaction .checkout-steps li:not(:last-child)::after { content: ''; flex: 1; height: 1px; background: #cdd6cd; margin: 0 16px 0 6px }
+.transaction .checkout-steps span {
+  display: grid; place-content: center; width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid #becac2; font-size: 13px; background: white;
+}
+.transaction .checkout-steps [aria-current] { color: var(--pine); font-weight: 700 }
+.transaction .checkout-steps [aria-current] span { color: white; background: var(--pine); border-color: var(--pine) }
+.transaction .checkout-steps .complete span { background: #dfebe3; color: var(--pine); border-color: transparent }
+.transaction .checkout-steps .complete::after { background: var(--brass) !important }
+.transaction .checkout-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 12px; border-top: 1px solid var(--rule) }
+.transaction .checkout-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--leaf); font-size: 13px; text-decoration: underline; text-underline-offset: 3px }
+.transaction .receipt-lines { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 12px }
+.transaction .receipt-lines p { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0 }
+.transaction .payment-box { background: #edf2ee; border-left: 3px solid var(--brass); text-align: left }
+.transaction .payment-box svg { max-width: 100% }
+.transaction .payment-box h2 { font-size: 18px }
+.transaction .payment-box button { min-height: 44px }
+@media(max-width:1023px){
+  .transaction.cart-page aside.fixed { max-height: 55dvh; overflow: auto; border-radius: 0; box-shadow: 0 -4px 20px #103c3010 }
+  .transaction.cart-page:has(.guest-fields) { padding-bottom: 40px }
+  .transaction.cart-page:has(aside.fixed) { padding-bottom: 180px }
+}
+@media(max-width:680px){
+  .transaction .checkout-steps li { flex: 1; flex-direction: column; gap: 5px; text-align: center; font-size: 12px; line-height: 1.55 }
+  .transaction .checkout-steps li:not(:last-child) { flex: 1 }
+  .transaction .checkout-steps li::after { display: none }
+  .transaction .checkout-steps { margin-bottom: 16px; gap: 4px }
+  .transaction.cart-page { padding-inline: 12px }
+  .transaction .selection li { grid-template-columns: 52px minmax(0,1fr); padding: 12px; gap: 8px 12px }
+  .transaction .selection li img { grid-row: span 2 }
+  .transaction .selection li > .type-price { grid-column: 2; text-align: left }
+  .transaction .selection li > :last-child { grid-column: 1 / -1 }
+  .transaction .selection header { padding-inline: 12px }
+}
+@media(prefers-reduced-motion:no-preference){
+  .transaction :is(.row-enter-active,.row-leave-active,button) { transition: opacity .18s, transform .18s, background-color .18s }
+  .transaction :is(.row-enter-from,.row-leave-to) { opacity: 0; transform: translateY(4px) }
+  .transaction :is(.meal-box fieldset,.guest-fields,.payment-box,.selection output,[role=alert],.method-box,.checkout-steps [aria-current]) { animation: checkout-enter .22s ease-out }
+  .transaction [aria-busy=true] { animation: checkout-pulse 1s alternate infinite }
+}
+@keyframes checkout-enter { from { opacity: .45; transform: translateY(4px) } }
+@keyframes checkout-pulse { to { opacity: .55 } }
