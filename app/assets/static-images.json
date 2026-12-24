@@ -41,6 +41,10 @@
   ],
   "/picture/31.jpg": [
     {
+      "width": 224,
+      "url": "/optimized/31-224-5178b50c3d8f.webp"
+    },
+    {
       "width": 320,
       "url": "/optimized/31-320-da7cd00f23a4.webp"
     },
@@ -97,6 +101,10 @@
       "url": "/optimized/18-320-b92ebb7c42de.webp"
     },
     {
+      "width": 448,
+      "url": "/optimized/18-448-9b2a45b678e6.webp"
+    },
+    {
       "width": 640,
       "url": "/optimized/18-640-7faf008561ea.webp"
     },
@@ -109,6 +117,10 @@
     {
       "width": 320,
       "url": "/optimized/19-320-506d7b368519.webp"
+    },
+    {
+      "width": 448,
+      "url": "/optimized/19-448-b4939b8f7bb8.webp"
     },
     {
       "width": 640,
@@ -127,6 +139,10 @@
     {
       "width": 640,
       "url": "/optimized/21-640-d0321efaa936.webp"
+    },
+    {
+      "width": 768,
+      "url": "/optimized/21-768-14a6a5b4f1f1.webp"
     },
     {
       "width": 960,
@@ -189,6 +205,10 @@
       "url": "/optimized/14-640-a95e9a3c8aa5.webp"
     },
     {
+      "width": 768,
+      "url": "/optimized/14-768-46784eef8b94.webp"
+    },
+    {
       "width": 960,
       "url": "/optimized/14-960-ba95c06583cb.webp"
     },
@@ -209,6 +229,20 @@
     {
       "width": 960,
       "url": "/optimized/35-960-23ae20d49e6e.webp"
+    }
+  ],
+  "/picture/f12.jpg": [
+    {
+      "width": 320,
+      "url": "/optimized/f12-320-48364c0725b8.webp"
+    },
+    {
+      "width": 640,
+      "url": "/optimized/f12-640-2f118e82fcc5.webp"
+    },
+    {
+      "width": 960,
+      "url": "/optimized/f12-960-d91cddc4ade7.webp"
     }
   ],
   "/picture/f1.jpg": [
@@ -677,6 +711,24 @@
     {
       "width": 960,
       "url": "/optimized/33-960-2def7c17e0bb.webp"
+    }
+  ],
+  "/logo/samlot-diamond-logo-v1.webp": [
+    {
+      "width": 80,
+      "url": "/optimized/samlot-diamond-logo-v1-80-fc3c7d069d0c.webp"
+    },
+    {
+      "width": 120,
+      "url": "/optimized/samlot-diamond-logo-v1-120-0bc601a2369d.webp"
+    },
+    {
+      "width": 160,
+      "url": "/optimized/samlot-diamond-logo-v1-160-25eb113cb378.webp"
+    },
+    {
+      "width": 204,
+      "url": "/logo/samlot-diamond-logo-v1.webp"
     }
   ]
 }

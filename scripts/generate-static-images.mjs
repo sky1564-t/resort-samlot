@@ -18,31 +18,35 @@ const ipx = createIPX({ storage: ipxFSStorage({ dir: publicDir }) })
 
 const roomWidths = [320, 448, 640, 960, 1080, 1600]
 const resortWidths = [320, 640, 960]
-const tallStoryWidths = [...resortWidths, 1280]
+const tallStoryWidths = [320, 640, 768, 960, 1280]
 const images = [
   ['h1.jpeg', 92, [768, 960, 1024]],
   ['cam2.jpg', 82, roomWidths],
-  ['31.jpg', 82, roomWidths],
+  ['31.jpg', 82, [224, ...roomWidths]],
   ['22.jpg', 82, roomWidths],
-  ['18.jpg', 84, resortWidths],
-  ['19.jpg', 84, resortWidths],
+  ['18.jpg', 84, [320, 448, 640, 960]],
+  ['19.jpg', 84, [320, 448, 640, 960]],
   ['21.jpg', 84, tallStoryWidths],
   ['11.jpg', 84, resortWidths],
   ['12.jpg', 84, resortWidths],
   ['13.jpg', 84, resortWidths],
   ['14.jpg', 84, tallStoryWidths],
   ['35.jpg', 84, resortWidths],
+  ['f12.jpg', 84, resortWidths],
 ]
 const existingImages = new Set(images.map(([name]) => name))
 for (const name of galleryBundled.images) {
   if (!existingImages.has(name)) images.push([name, 82, [320, 480, 640, 960]])
 }
 
+// keep the original transparent logo for high-density displays
+images.push(['samlot-diamond-logo-v1.webp', 95, [80, 120, 160], 'logo'])
+
 await mkdir(outputDir, { recursive: true })
 const manifest = {}
-for (const [filename, quality, widths] of images) {
-  const source = '/picture/' + filename
-  const { width: sourceWidth } = imageMeta(await readFile(join(publicDir, 'picture', filename)))
+for (const [filename, quality, widths, folder = 'picture'] of images) {
+  const source = '/' + folder + '/' + filename
+  const { width: sourceWidth } = imageMeta(await readFile(join(publicDir, folder, filename)))
   if (!sourceWidth) throw new Error(`cannot read width for ${source}`)
   const variants = []
   for (const width of new Set(widths.map(width => Math.min(width, sourceWidth)))) {
@@ -53,6 +57,9 @@ for (const [filename, quality, widths] of images) {
     const name = `${basename(filename, extname(filename))}-${width}-${hash}.webp`
     await writeFile(join(outputDir, name), data)
     variants.push({ width, url: '/optimized/' + name })
+  }
+  if (folder === 'logo' && sourceWidth > variants.at(-1).width) {
+    variants.push({ width: sourceWidth, url: source })
   }
   manifest[source] = variants
 }
