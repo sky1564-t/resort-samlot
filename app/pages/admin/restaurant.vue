@@ -27,6 +27,7 @@ interface RestaurantItem {
   min_order?: number | string | null
   lead_time?: string
   order_info?: string
+  season_status?: string | null
   availability?: 'Available' | 'Seasonal' | string
   image: string | null
   url?: string | null
@@ -175,6 +176,7 @@ const form = reactive({
   lead_time: '',
   order_info: '',
   availability: 'Available',
+  season_status: '',
   order: 0,
   is_featured: false,
   is_active: true,
@@ -189,6 +191,36 @@ const grossMarginPercent = computed(() => {
   return (((price - cost) / price) * 100).toFixed(1)
 })
 
+// keep an existing unassessed sale unchanged until staff review it
+const editingOrchard = computed(() => isOrchardCategory(form.category))
+const originalSeason = ref('')
+const originalCategory = ref('')
+const legacySale = ref(false)
+
+// start new orchard listings hidden and paused
+function changeCategory() {
+  if (isOrchardCategory(form.category) && !isOrchardCategory(originalCategory.value)) {
+    form.is_active = false
+    form.availability = 'Seasonal'
+  }
+  if (!isOrchardCategory(form.category)) form.season_status = ''
+}
+
+// changing the season never resumes a stopped sale
+function changeSeason() {
+  if (form.season_status !== 'in_season') form.availability = 'Seasonal'
+}
+
+// preserve the old switch for dining and require a season before reopening orchard sales
+function canToggle(item: RestaurantItem) {
+  return !isOrchardCategory(item.category) || item.availability === 'Available' || item.season_status === 'in_season'
+}
+
+// show which orchard records still need a staff decision
+function seasonLabel(item: RestaurantItem) {
+  return orchardSeasons.find(option => option.value === item.season_status)?.label || 'Season unconfirmed'
+}
+
 const revokePreviewUrl = () => {
   if (objectUrl.value) {
     URL.revokeObjectURL(objectUrl.value)
@@ -201,9 +233,12 @@ const closeModal = () => {
   showModal.value = false
 }
 
+// reset season fields for a new item
 const openCreateModal = () => {
   revokePreviewUrl()
   editingId.value = null
+  originalSeason.value = originalCategory.value = form.season_status = ''
+  legacySale.value = false
   form.name = ''
   form.category = 'dining_set'
   form.description = ''
@@ -222,9 +257,13 @@ const openCreateModal = () => {
   showModal.value = true
 }
 
+// retain the saved season and purchase settings while editing
 const openEditModal = (item: RestaurantItem) => {
   revokePreviewUrl()
   editingId.value = item.id
+  originalCategory.value = item.category
+  originalSeason.value = form.season_status = item.season_status || ''
+  legacySale.value = isOrchardCategory(item.category) && !item.season_status && item.availability === 'Available'
   form.name = item.name
   form.category = categories.some((c) => c.value === item.category)
     ? item.category
@@ -254,8 +293,13 @@ const onFileChange = (event: Event) => {
   form.imagePreview = objectUrl.value
 }
 
+// send a season only when staff selected one for an orchard item
 const handleSubmit = async () => {
   errorMessage.value = ''
+  if (editingOrchard.value && form.season_status && items.value?.some(item => !('season_status' in item))) {
+    errorMessage.value = 'This server does not support orchard seasons yet. No changes were saved.'
+    return
+  }
   if (!form.name.trim() || Number(form.price) <= 0) {
     errorMessage.value = 'Dish name and a valid price are required.'
     return
@@ -271,6 +315,7 @@ const handleSubmit = async () => {
   formData.append('lead_time', form.lead_time.trim())
   formData.append('order_info', form.order_info.trim())
   formData.append('availability', form.availability)
+  if (editingOrchard.value && form.season_status) formData.append('season_status', form.season_status)
   formData.append('order', String(form.order))
   formData.append('is_featured', String(form.is_featured))
   formData.append('is_active', String(form.is_active))
@@ -315,7 +360,7 @@ onBeforeUnmount(() => {
 const updatingAvailability = ref<number>()
 // update the menu through the same endpoint used by the editor.
 async function changeAvailability(item: RestaurantItem) {
-  if (updatingAvailability.value !== undefined) return
+  if (!canToggle(item) || updatingAvailability.value !== undefined) return
   updatingAvailability.value = item.id
   pageError.value = ''
   try {
@@ -382,7 +427,8 @@ const inputClass =
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h2 class="break-words text-base font-semibold">{{ item.name }}</h2>
-            <span class="rounded-md px-2 py-0.5 text-xs font-semibold" :class="statusTone[itemStatus(item)]">{{ itemStatus(item) }}</span>
+            <span class="rounded-md px-2 py-0.5 text-xs font-semibold" :class="statusTone[itemStatus(item)]">{{ isOrchardCategory(item.category) && itemStatus(item) === 'Seasonal' ? 'Paused' : itemStatus(item) }}</span>
+            <span v-if="isOrchardCategory(item.category)" class="text-xs">{{ seasonLabel(item) }}</span>
             <span v-if="item.is_featured" class="text-xs font-medium text-[#755621]">Featured</span>
           </div>
           <p class="mt-1 text-xs text-[#17362D]/75">{{ formatCategory(item.category) }}<span v-if="item.lead_time"> &middot; {{ item.lead_time }}</span><span v-if="Number(item.min_order) > 1"> &middot; Minimum {{ item.min_order }}</span></p>
@@ -390,8 +436,10 @@ const inputClass =
         </div>
         <div class="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3 sm:justify-end">
           <strong class="mr-1 text-sm tabular-nums">{{ money.format(Number(item.price)) }}</strong>
-          <button type="button" :disabled="updatingAvailability !== undefined || deletingId === item.id" :aria-label="`Change availability for ${item.name}`" class="min-h-9 rounded-lg border border-[#17362D]/15 px-2.5 text-xs font-semibold hover:bg-[#F7F5EE] disabled:opacity-50" @click="changeAvailability(item)">
-            {{ updatingAvailability === item.id ? 'Updating...' : item.availability === 'Available' ? 'Mark seasonal' : 'Mark available' }}
+          <button type="button" :disabled="!canToggle(item) || updatingAvailability !== undefined || deletingId === item.id" :aria-label="`Change availability for ${item.name}`" class="min-h-9 rounded-lg border border-[#17362D]/15 px-2.5 text-xs font-semibold hover:bg-[#F7F5EE] disabled:opacity-50" @click="changeAvailability(item)">
+            {{ updatingAvailability === item.id ? 'Updating...' : isOrchardCategory(item.category)
+              ? item.availability === 'Available' ? 'Pause sales' : canToggle(item) ? 'Resume sales' : 'Sales paused'
+              : item.availability === 'Available' ? 'Mark seasonal' : 'Mark available' }}
           </button>
           <button type="button" :aria-label="`Edit ${item.name}`" class="min-h-9 rounded-lg bg-[#17362D] px-3 text-xs font-semibold text-white hover:bg-[#24483d]" @click="openEditModal(item)">Edit</button>
           <button type="button" :aria-label="`Delete ${item.name}`" :disabled="deletingId === item.id || updatingAvailability === item.id" class="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50" @click="handleDelete(item)">{{ deletingId === item.id ? 'Deleting...' : 'Delete' }}</button>
@@ -427,16 +475,33 @@ const inputClass =
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Category</label>
-              <select v-model="form.category" :class="inputClass">
-                <option v-for="c in categories" :key="c.value" :value="c.value">{{ c.label }}</option>
+              <select v-model="form.category" @change="changeCategory" :class="inputClass">
+                <option v-for="c in categories"  :key="c.value" :value="c.value" :disabled="(!!originalSeason || (isOrchardCategory(originalCategory) && form.availability === 'Available')) && !isOrchardCategory(c.value)">{{ c.label }}</option>
               </select>
             </div>
             <div>
-              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Availability</label>
-              <select v-model="form.availability" :class="inputClass">
-                <option v-for="opt in availabilityOptions" :key="opt" :value="opt">{{ opt }}</option>
+              <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{{ editingOrchard ? 'Online sales' : 'Availability' }}</label>
+              <select v-model="form.availability" aria-label="Purchase availability" :class="inputClass">
+                <option v-for="opt in availabilityOptions" :key="opt" :value="opt"
+                  :disabled="opt === 'Available' && editingOrchard && form.season_status !== 'in_season' && !(legacySale && !form.season_status && form.availability === 'Available')">
+                  {{ editingOrchard ? (opt === 'Available' ? 'Enabled' : 'Paused') : opt }}
+                </option>
               </select>
             </div>
+          </div>
+
+          <div v-if="editingOrchard" class="space-y-2">
+            <label for="orchard-season" class="text-sm font-semibold">Orchard season</label>
+            <select id="orchard-season" v-model="form.season_status" :class="inputClass" @change="changeSeason">
+              <option value="" disabled>Unconfirmed</option>
+              <option v-for="season in orchardSeasons" :key="season.value" :value="season.value">{{ season.label }}</option>
+            </select>
+            <p class="text-sm text-neutral-600">
+              Visibility controls whether guests see this product. Coming soon and out of season pause sales.
+              Select In season to allow sales, then enable them separately. Paused in-season items appear as temporarily unavailable.
+            </p>
+            <p v-if="!form.season_status" class="text-sm">Confirm the season before reopening sales. Existing sales keep their current setting.</p>
+            <p class="text-sm">Enter the price for one fixed package, basket or piece. Include the unit in the product name.</p>
           </div>
 
           <div class="grid grid-cols-3 gap-3">
