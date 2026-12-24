@@ -16,7 +16,7 @@ const normalizeImageUrl = (raw: unknown): string => {
   return `${R2_URL}/${url.replace(/^\/+/, '')}`
 }
 
-const { data: foodItems, pending } = await useAsyncData<Array<GalleryImage & { image: string }>>(
+const { data: foodItems } = await useAsyncData<Array<GalleryImage & { image: string }>>(
   'public-ourfood',
   async () => {
     try {
@@ -44,106 +44,42 @@ const { data: foodItems, pending } = await useAsyncData<Array<GalleryImage & { i
 
 const showAllMobile = ref(false)
 
-const mobileItems = computed(() =>
-  showAllMobile.value ? foodItems.value : foodItems.value.slice(0, 4)
-)
 </script>
 
 <template>
-  <section class="bg-white py-4 font-['Inter',sans-serif]">
-    <div class="mx-auto mb-10 md:mb-16 max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
-      <p class="mb-2 md:mb-3 font-['Cinzel'] text-xs sm:text-sm uppercase tracking-[4px] md:tracking-[6px] text-[#D4AF37]">
-        Gallery
-      </p>
-      <h2 class="font-['Cinzel'] text-3xl sm:text-4xl md:text-5xl text-neutral-900">
-        Our Food Resort
-      </h2>
+  <section v-if="foodItems.length" class="resort-wrap showcase">
+    <div class="collection-heading">
+      <div><p>Food gallery</p><h2>At the resort table</h2></div>
     </div>
-
-    <ClientOnly>
-      <div v-if="pending" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="h-[400px] lg:h-[600px] w-full animate-pulse rounded-2xl bg-neutral-200" />
-      </div>
-
-      <div v-else-if="foodItems.length">
-        <div class="hidden lg:flex h-[600px] xl:h-[720px] w-full bg-[#11211b]">
-          <div
-            v-for="item in foodItems"
-            :key="item.id"
-            class="takeaway-strip group relative cursor-pointer overflow-hidden border-r border-white/5 last:border-r-0"
-          >
-            <ResponsiveImage
-              :src="item.image || undefined"
-              :variants="item.image_variants"
-              sizes="(min-width: 768px) 33vw, 85vw"
-              :alt="item.title || 'Food Resort'"
-              loading="lazy"
-              decoding="async"
-              class="absolute inset-0 h-full w-full object-cover brightness-50 contrast-110 grayscale-[20%] transition-all duration-[2000ms] group-hover:scale-110 group-hover:brightness-75 group-hover:grayscale-0"
-            />
-            <div class="absolute inset-0 bg-gradient-to-b from-[#11211b]/40 via-transparent to-[#11211b]/80" />
-
-            <div class="absolute left-1/2 top-1/2 z-10 w-[90%] -translate-x-1/2 -translate-y-1/2 text-center transition-all duration-700 group-hover:-translate-y-[55%]">
-              <div class="mx-auto h-px w-8 bg-white/40 transition-all duration-500 group-hover:w-16 group-hover:bg-[#D4AF37]" />
-            </div>
-          </div>
-        </div>
-
-        <div class="block lg:hidden mx-auto px-4 sm:px-6 max-w-5xl">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div
-              v-for="item in mobileItems"
-              :key="item.id"
-              class="relative aspect-[3/4] sm:aspect-[4/5] rounded-xl sm:rounded-2xl overflow-hidden group cursor-pointer bg-neutral-900 shadow-sm"
-            >
-              <ResponsiveImage
-                :src="item.image || undefined"
-                :variants="item.image_variants"
-                sizes="(min-width: 768px) 33vw, 85vw"
-                :alt="item.title || 'Food Resort'"
-                loading="lazy"
-                decoding="async"
-                class="absolute inset-0 h-full w-full object-cover brightness-75 transition-transform duration-700 group-hover:scale-110 group-hover:brightness-100"
-              />
-              <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-60" />
-            </div>
-          </div>
-
-          <div v-if="!showAllMobile && foodItems.length > 4" class="mt-8 flex justify-center">
-            <button
-              type="button"
-              @click="showAllMobile = true"
-              class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 bg-white px-6 py-3 text-sm font-bold text-neutral-800 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 active:scale-95"
-            >
-              More to explore
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <p v-else class="py-12 text-center text-neutral-500">
-        Gallery photos will be available soon.
-      </p>
-
-      <template #fallback>
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div class="h-[400px] lg:h-[600px] w-full animate-pulse rounded-2xl bg-neutral-200" />
-        </div>
-      </template>
-    </ClientOnly>
+    <div class="food-photos" :class="{ expanded: showAllMobile }">
+      <NuxtLink v-for="item in foodItems" :key="item.id" to="/rooms#full-menu"
+        :aria-label="item.title ? 'Browse menu ? ' + item.title : 'Browse menu'"
+        class="highlight-card relative overflow-hidden rounded-xl bg-black/5">
+        <ResponsiveImage :src="item.image" :variants="item.image_variants"
+          sizes="(min-width: 1024px) 33vw, 50vw" :alt="item.title || ''"
+          loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover" />
+      </NuxtLink>
+    </div>
+    <button v-if="foodItems.length > 4" type="button" class="mt-4 min-h-11 font-semibold lg:hidden"
+      :aria-expanded="showAllMobile" @click="showAllMobile = !showAllMobile">
+      {{ showAllMobile ? 'Show fewer photos' : 'Show all photos' }}
+    </button>
   </section>
 </template>
 
 <style scoped>
-.takeaway-strip {
-  flex: 1;
-  transition: flex 0.8s cubic-bezier(0.25, 1, 0.5, 1);
+.food-photos {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-
-.takeaway-strip:hover {
-  flex: 2.5;
+.food-photos a { aspect-ratio: 4 / 5 }
+@media (max-width: 1023px) {
+  .food-photos:not(.expanded) a:nth-child(n+5) { display: none }
+}
+@media (min-width: 1024px) {
+  .food-photos { display: flex; height: clamp(320px, 32vw, 480px) }
+  .food-photos a { flex: 1; min-width: 0; transition: flex .45s ease }
+  .food-photos a:is(:hover, :focus-visible) { flex: 2 }
 }
 </style>

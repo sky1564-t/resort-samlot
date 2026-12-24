@@ -20,10 +20,11 @@ const facts = [
   { value: '8 AM–8 PM', label: 'Reservation desk, every day' },
   { value: '45 min', label: 'Drive from Battambang city' },
 ]
+const { msg, translated } = useResortLanguage()
 </script>
 
 <template>
-  <div class="bg-white text-black  ">
+  <div class="bg-resort-surface text-black  ">
     <!-- Hero -->
     <section class="relative h-[60vh] min-h-[420px] w-full overflow-hidden">
       <img
@@ -33,50 +34,41 @@ const facts = [
       />
       <div class="absolute inset-0 bg-black/45" />
       <div class="relative flex h-full flex-col items-center justify-center px-4 text-center text-white">
-        <h1 class="font-serif text-4xl md:text-6xl">About Samlot Diamond Resort</h1>
-        <p class="mt-3 max-w-xl text-white/80">A quiet place to stay, set between the forest and the mountain.</p>
+        <h1 class="font-serif text-4xl md:text-6xl">{{ msg('AboutSamlotDiamondResort') }}</h1>
+        <p class="mt-3 max-w-xl text-white/80">{{ msg('AQuietPlaceToStaySetBetweenTheForestAn') }}</p>
       </div>
     </section>
 
     <!-- Story -->
     <section class="mx-auto grid max-w-5xl gap-10 px-5 py-16 md:grid-cols-2 md:gap-16 md:py-24">
       <h2 class="font-serif text-3xl leading-tight md:text-4xl">
-        We built the resort to
-        <em class="block">keep the view the way it is</em>
+        {{ msg('WeBuiltTheResortTo') }}
+        <em class="block">{{ msg('keepTheViewTheWayItIs') }}</em>
       </h2>
-      <div class="space-y-4 text-neutral-600 dark:text-neutral-400">
-        <p>
-          Samlot Diamond Resort sits in Battambang province, where the hills rise straight out of the
-          farmland. We chose the site for the light in the morning and the quiet at night.
-        </p>
-        <p>
-          The buildings are low and spread out, so the trees stay and the mountain stays visible from
-          every room. We want guests to leave rested, and to remember the place.
-        </p>
-        <p>
-          Whether you come for a weekend, a wedding or a team retreat, we handle the details so you
-          can spend your time outside.
-        </p>
+      <div class="space-y-4 text-resort-muted dark:text-neutral-400">
+        <p>{{ msg('AboutLocation') }}</p>
+        <p>{{ msg('AboutBuildings') }}</p>
+        <p>{{ msg('AboutVisits') }}</p>
       </div>
     </section>
 
     <!-- Facts -->
-    <section class="border-y border-neutral-200 dark:border-neutral-800">
+    <section class="border-y border-resort-line dark:border-neutral-800">
       <dl class="mx-auto grid max-w-5xl gap-8 px-5 py-10 text-center sm:grid-cols-3">
         <div v-for="f in facts" :key="f.label">
           <dd class="font-serif text-4xl text-[#a8895b]">{{ f.value }}</dd>
-          <dt class="mt-1 text-sm text-neutral-500">{{ f.label }}</dt>
+          <dt class="mt-1 text-sm text-resort-muted">{{ translated(f.label) }}</dt>
         </div>
       </dl>
     </section>
 
     <!-- Highlights -->
     <section class="mx-auto max-w-5xl px-5 py-16 md:py-24">
-      <h2 class="font-serif text-3xl md:text-4xl">What to expect when you stay</h2>
+      <h2 class="font-serif text-3xl md:text-4xl">{{ msg('WhatToExpectWhenYouStay') }}</h2>
       <div class="mt-10 grid gap-x-12 gap-y-10 sm:grid-cols-2">
         <div v-for="h in highlights" :key="h.title" class="border-l-2 border-[#a8895b] pl-5">
-          <h3 class="text-lg font-medium">{{ h.title }}</h3>
-          <p class="mt-1 text-neutral-600 dark:text-neutral-400">{{ h.text }}</p>
+          <h3 class="text-lg font-medium">{{ translated(h.title) }}</h3>
+          <p class="mt-1 text-resort-muted dark:text-neutral-400">{{ translated(h.text) }}</p>
         </div>
       </div>
     </section>
@@ -97,13 +89,13 @@ const facts = [
 
     <!-- CTA -->
     <section class="bg-slate-100 px-5 py-16 text-center text-black">
-      <h2 class="font-serif text-3xl md:text-4xl">Ready to plan your stay?</h2>
-      <p class="mx-auto mt-3 max-w-md text-black">Tell us your dates and we will reply with available rooms.</p>
+      <h2 class="font-serif text-3xl md:text-4xl">{{ msg('ReadyToPlanYourStay') }}</h2>
+      <p class="mx-auto mt-3 max-w-md text-black">{{ msg('TellUsYourDatesAndWeWillReplyWithAvail') }}</p>
       <NuxtLink
         to="/contact"
-        class="mt-8 inline-block rounded-full bg-white px-8 py-3.5 text-sm font-medium text-neutral-900 transition-opacity hover:opacity-90"
+        class="mt-8 inline-block rounded-full bg-resort-surface px-8 py-3.5 text-sm font-medium text-resort-ink transition-opacity hover:opacity-90"
       >
-        Contact us
+        {{ msg('ContactUs') }}
       </NuxtLink>
     </section>
   </div>

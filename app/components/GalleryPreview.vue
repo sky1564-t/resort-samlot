@@ -40,7 +40,7 @@ onUnmounted(() => {
   <Teleport to="body">
     <div
       v-if="item"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+      class="resort-lightbox fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
       @click.self="emit('close')"
     >
       <div class="relative w-full max-w-4xl overflow-hidden rounded-2xl bg-neutral-950 text-white shadow-2xl border border-neutral-800">
@@ -48,7 +48,7 @@ onUnmounted(() => {
           type="button"
           aria-label="Close preview"
           @click="emit('close')"
-          class="absolute top-3 right-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-neutral-900 hover:bg-white transition-colors cursor-pointer"
+          class="absolute top-3 right-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-resort-ink hover:bg-white transition-colors cursor-pointer"
         >
           ✕
         </button>
@@ -73,7 +73,7 @@ onUnmounted(() => {
 
         <div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-neutral-950 border-t border-neutral-800">
           <div>
-            <h3 class="text-sm sm:text-base font-semibold text-white">{{ item.title }}</h3>
+            <h3 :lang="contentLanguage(item.title)" class="text-sm sm:text-base font-semibold text-white">{{ item.title }}</h3>
             <p class="text-xs text-neutral-400">
               {{ item.category || 'Resort' }}
               <span v-if="item.fileName"> · {{ item.fileName }}</span>

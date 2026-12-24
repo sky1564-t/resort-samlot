@@ -12,7 +12,7 @@ useHead({
 
       <div class="relative flex h-full items-center justify-center text-center text-white">
         <div>
-          <p class="mb-4 uppercase tracking-[6px] text-[#D4AF37]">
+          <p class="mb-4 uppercase tracking-[6px] text-resort-gold">
             Legal Information
           </p>
 
@@ -23,14 +23,14 @@ useHead({
       </div>
     </section>
 
-    <section class="bg-white py-24">
+    <section class="bg-resort-ivory py-24">
       <div class="mx-auto max-w-4xl px-6">
 
         <h2 class="mb-6 font-['Cinzel'] text-4xl">
           Information We Collect
         </h2>
 
-        <p class="mb-8 leading-8 text-neutral-600">
+        <p class="mb-8 leading-8 text-resort-muted">
           We collect information you provide when submitting booking requests,
           contact forms and newsletter subscriptions.
         </p>
@@ -39,7 +39,7 @@ useHead({
           How We Use Information
         </h2>
 
-        <p class="mb-8 leading-8 text-neutral-600">
+        <p class="mb-8 leading-8 text-resort-muted">
           Information is used to process reservations, communicate with guests
           and improve resort services.
         </p>
@@ -48,7 +48,7 @@ useHead({
           Security
         </h2>
 
-        <p class="leading-8 text-neutral-600">
+        <p class="leading-8 text-resort-muted">
           We take reasonable measures to protect personal information from
           unauthorized access or disclosure.
         </p>

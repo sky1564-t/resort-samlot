@@ -1,12 +1,12 @@
 <template>
-  <section class="bg-white py-24">
+  <section class="bg-resort-surface py-24">
     <div class="mx-auto max-w-7xl px-6">
 
       <div class="mb-16 text-center">
         <p
           class="mb-3 font-['Cinzel']
           text-sm uppercase tracking-[6px]
-          text-[#D4AF37]"
+          text-resort-forest"
         >
           Testimonials
         </p>
@@ -28,21 +28,21 @@
         <div
           v-for="item in testimonials"
           :key="item.name"
-          class="rounded-3xl bg-[#F8F7F4] p-8"
+          class="rounded-3xl bg-resort-ivory p-8"
         >
-          <div class="mb-4 text-[#D4AF37]">
+          <div class="mb-4 text-resort-forest">
             ★★★★★
           </div>
 
-          <p class="mb-6 text-neutral-600">
+          <p class="mb-6 text-resort-muted">
             "{{ item.comment }}"
           </p>
 
-          <h4 class="font-semibold">
+          <h4 :lang="contentLanguage(item.name)" class="font-semibold">
             {{ item.name }}
           </h4>
 
-          <p class="text-sm text-neutral-500">
+          <p class="text-sm text-resort-muted">
             {{ item.country }}
           </p>
         </div>

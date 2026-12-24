@@ -127,11 +127,13 @@ const baseGallery: GalleryMediaItem[] = [
   return { ...item, thumbnail: getBundledThumbnail(filename) }
 })
 
-export const useGallery = () => {
-  const { getGallery } = useApi()
+export const useGallery = (paginated = false) => {
+  const { getGallery, getGalleryPage } = useApi()
   const { public: { localMediaOnly } } = useRuntimeConfig()
 
-  const uploadedMedia = useState<GalleryMediaItem[]>('samlot-gallery-uploaded', () => [])
+  const galleryError = ref(false)
+  const nextPage = ref<number | null>(paginated ? 1 : null)
+  const uploadedMedia = paginated ? ref<GalleryMediaItem[]>([]) : useState<GalleryMediaItem[]>('samlot-gallery-uploaded', () => [])
   const hasLoadedApi = useState<boolean>('samlot-gallery-loaded', () => false)
   const loadedMap = useState<Record<string, boolean>>('samlot-gallery-loaded-map', () => ({}))
 
@@ -140,11 +142,17 @@ export const useGallery = () => {
   }
 
   const gallerySlots = computed<GalleryMediaItem[]>(() => {
-    const merged = localMediaOnly ? uploadedMedia.value : [...uploadedMedia.value, ...baseGallery]
+    const merged = localMediaOnly || nextPage.value !== null ? uploadedMedia.value : [...uploadedMedia.value, ...baseGallery]
     const seen = new Set<string>()
+    const records = new Set<string>()
     return merged.filter((item) => {
-      const key = item.unavailable ? galleryMediaKey(item) : `${item.type}:${stripQuery(item.src)}`
-      if (seen.has(key)) return false
+      // compare known mirrors and record ids without guessing from captions
+      const record = galleryMediaKey(item)
+      const path = stripQuery(item.src)
+      const mirror = path.startsWith(R2_URL + '/image/') ? getBundledThumbnail(path.slice(R2_URL.length + 7)) : undefined
+      const key = item.unavailable ? galleryMediaKey(item) : `${item.type}:${item.thumbnail || mirror || path}`
+      if (records.has(record) || seen.has(key)) return false
+      records.add(record)
       seen.add(key)
       return true
     })
@@ -164,13 +172,18 @@ export const useGallery = () => {
     return await getGallery(category)
   }
 
-  const loadGallery = async (force = false) => {
-    if (hasLoadedApi.value && !force) return allItems.value
+  // read numbered pages from the configured api only
+  const loadGallery = async (force = false, signal?: AbortSignal) => {
+    galleryError.value = false
+    if (!paginated && hasLoadedApi.value && !force) return allItems.value
     try {
-      const res: any = await getGallery()
+      const page = nextPage.value
+      const res = page && signal ? await getGalleryPage(page, signal) : await getGallery()
+      if (signal?.aborted) return allItems.value
+      const offset = paginated ? uploadedMedia.value.length : 0
       const items = Array.isArray(res) ? res : Array.isArray(res?.results) ? res.results : []
 
-      uploadedMedia.value = items
+      const mapped = items
         .map((row: any, idx: number): GalleryMediaItem | null => {
           if (row?.is_active === false) return null
           const rawSrc =
@@ -181,13 +194,13 @@ export const useGallery = () => {
             ? 'video'
             : 'image'
           const src = type === 'image' ? withCacheBust(normalized, version) : normalized
-          const title = row?.title || row?.caption || `Resort Moment ${idx + 1}`
+          const title = row?.title || row?.caption || `Resort Moment ${offset + idx + 1}`
           // reserve space for a video without giving it a source or a play control.
           const unavailable = !normalized && type === 'video' && row?.id != null && Boolean(row.processing_status)
           if (!normalized && !unavailable) return null
 
           return {
-            id: row?.id ?? `api-${idx}`,
+            id: row?.id ?? `api-${offset + idx}`,
             type,
             src,
             unavailable,
@@ -206,14 +219,27 @@ export const useGallery = () => {
         })
         .filter((item: GalleryMediaItem | null): item is GalleryMediaItem => item !== null)
 
-      hasLoadedApi.value = true
+      if (paginated && page) {
+        const next = !Array.isArray(res) && res.next
+          ? Number(new URL(res.next, 'https://localhost').searchParams.get('page')) : null
+        if (next !== null && next !== page + 1) throw new Error('Invalid gallery page')
+        uploadedMedia.value.push(...mapped)
+        nextPage.value = next
+      } else {
+        uploadedMedia.value = mapped
+        hasLoadedApi.value = true
+      }
     } catch (err) {
+      if (signal?.aborted) return allItems.value
+      galleryError.value = true
       console.error('Failed to load gallery from API:', err)
     }
     return allItems.value
   }
 
   return {
+    nextPage,
+    galleryError,
     allItems,
     loadedMap,
     markLoaded,

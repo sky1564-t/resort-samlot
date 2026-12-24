@@ -45,6 +45,7 @@ function unwrapList<T>(data: ListOrPaginated<T> | null | undefined): T[] {
   return Array.isArray(data.results) ? data.results : []
 }
 
+// share the configured client across public and staff requests
 export const useApi = () => {
   let checkoutRetry: { quote: string; key: string } | undefined
   const config = useRuntimeConfig()
@@ -58,7 +59,18 @@ export const useApi = () => {
 
   const client = $fetch.create({
     baseURL,
-    onRequest({ options }) {
+    // load the local preview allowlist only while developing
+    async onRequest({ request, options }) {
+      // only public reads use the preview gateway; never forward account headers
+      if (import.meta.dev && config.public.hostedCatalog && !route.path.startsWith('/admin')
+        && (options.method || 'GET') === 'GET' && typeof request === 'string'
+        && (await import('#shared/catalog')).isCatalogPath(request)) {
+        options.baseURL = '/api/catalog'
+        options.headers = new Headers({ Accept: 'application/json' })
+        options.credentials = 'omit'
+        options.retry = 0
+        return
+      }
       const headers = new Headers(options.headers)
       headers.set('Accept', 'application/json')
       // keep django's absolute media links reachable from the host browser.
@@ -292,8 +304,9 @@ export const useApi = () => {
       })
     },
 
-    checkAvailability(roomId: number, checkIn: string, checkOut: string) {
-      return client<{
+    // keep staff diagnostics private and block uncertain rooms on every public screen
+    async checkAvailability(roomId: number, checkIn: string, checkOut: string) {
+      const result = await client<{
         available: boolean
         remaining_units: number
         message: string
@@ -307,6 +320,11 @@ export const useApi = () => {
           check_out: checkOut,
         },
       })
+      if (route.path.startsWith('/admin')) return result
+      if (needsInquiry(result.inventory_status)) {
+        return { ...result, available: false, remaining_units: 0, nightly_rate: null, message: inquiryMessage }
+      }
+      return result
     },
 
     checkInBooking(id: number) {
@@ -472,6 +490,11 @@ export const useApi = () => {
     },
 
     /* Gallery */
+    // keep pagination metadata for the scrolling gallery
+    getGalleryPage(page: number, signal: AbortSignal) {
+      return client<ListOrPaginated<GalleryImage>>('/gallery/', { query: { page }, signal, retry: 0 })
+    },
+
     async getGallery(category?: string): Promise<GalleryImage[]> {
       const query: Record<string, string> = {}
       if (category && category.toLowerCase() !== 'all') query.category = category

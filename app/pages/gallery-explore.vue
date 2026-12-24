@@ -90,27 +90,28 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
 })
+const { msg, translated } = useResortLanguage()
 </script>
 
 <template>
-  <div class="min-h-screen bg-white pt-28 md:pt-32 pb-16 md:pb-24 font-['Inter',sans-serif]">
+  <div class="min-h-screen bg-resort-ivory pt-28 md:pt-32 pb-16 md:pb-24 font-['Inter',sans-serif]">
     <section class="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
       <!-- Top Header -->
-      <div class="mb-8 flex flex-col gap-4 border-b border-neutral-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div class="mb-8 flex flex-col gap-4 border-b border-resort-line pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p class="font-['Cinzel'] text-xs uppercase tracking-[0.28em] text-[#9E7C38]">
+          <p class="font-['Cinzel'] text-xs uppercase tracking-[0.28em] text-resort-forest">
             Samlot Diamond Resort
           </p>
-          <h1 class="mt-1 font-['Cinzel'] text-3xl sm:text-4xl font-medium text-neutral-900">
-            Explore All Moments
+          <h1 class="mt-1 font-['Cinzel'] text-3xl sm:text-4xl font-medium text-resort-ink">
+            {{ msg('ExploreAllMoments') }}
           </h1>
         </div>
 
         <NuxtLink
           to="/gallery"
-          class="text-xs font-semibold uppercase tracking-wider text-[#17362D] transition hover:text-[#C8A45D]"
+          class="text-xs font-semibold uppercase tracking-wider text-resort-forest transition hover:text-resort-forest"
         >
-          ← Back to Highlights
+          {{ msg('BackToHighlights') }}
         </NuxtLink>
       </div>
 
@@ -124,11 +125,11 @@ onUnmounted(() => {
           :class="[
             'rounded-full px-4 sm:px-5 py-1.5 sm:py-2 text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer border',
             mediaFilter === tab.value
-              ? 'bg-[#17362D] text-white border-[#17362D] shadow-sm'
-              : 'bg-white text-neutral-700 border-neutral-300 hover:border-[#17362D] hover:text-[#17362D]',
+              ? 'bg-resort-forest text-white border-resort-forest shadow-sm'
+              : 'bg-resort-surface text-resort-ink border-neutral-300 hover:border-resort-forest hover:text-resort-forest',
           ]"
         >
-          {{ tab.label }}
+          {{ translated(tab.label) }}
         </button>
       </div>
 
@@ -190,7 +191,7 @@ onUnmounted(() => {
     >
       <button
         type="button"
-        aria-label="Close"
+        :aria-label="msg('Close')"
         @click="closeLightbox"
         class="absolute right-5 top-5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
       >
@@ -199,7 +200,7 @@ onUnmounted(() => {
 
       <button
         type="button"
-        aria-label="Previous"
+        :aria-label="msg('Previous')"
         @click="prevMedia"
         class="absolute left-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:left-8"
       >
@@ -230,7 +231,7 @@ onUnmounted(() => {
 
       <button
         type="button"
-        aria-label="Next"
+        :aria-label="msg('Next')"
         @click="nextMedia"
         class="absolute right-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:right-8"
       >

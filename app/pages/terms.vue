@@ -12,7 +12,7 @@ useHead({
 
       <div class="relative flex h-full items-center justify-center text-center text-white">
         <div>
-          <p class="mb-4 uppercase tracking-[6px] text-[#D4AF37]">
+          <p class="mb-4 uppercase tracking-[6px] text-resort-gold">
             Policies
           </p>
 
@@ -23,7 +23,7 @@ useHead({
       </div>
     </section>
 
-    <section class="bg-white py-24">
+    <section class="bg-resort-ivory py-24">
       <div class="mx-auto max-w-4xl px-6">
 
         <div class="mb-12">
@@ -31,7 +31,7 @@ useHead({
             Reservations
           </h2>
 
-          <p class="leading-8 text-neutral-600">
+          <p class="leading-8 text-resort-muted">
             Reservations are subject to availability and confirmation by Samlot Diamond Resort. Guests will receive a confirmation email after the booking request has been reviewed.
           </p>
         </div>
@@ -41,7 +41,7 @@ useHead({
             Check-In & Check-Out
           </h2>
 
-          <p class="leading-8 text-neutral-600">
+          <p class="leading-8 text-resort-muted">
             Check-in begins at 2:00 PM. Check-out must be completed by 12:00 PM unless otherwise agreed with resort management.
           </p>
         </div>
@@ -51,7 +51,7 @@ useHead({
             Cancellation Policy
           </h2>
 
-          <p class="leading-8 text-neutral-600">
+          <p class="leading-8 text-resort-muted">
             Cancellation policies vary depending on booking type and seasonal availability. Guests should review booking details before confirming a reservation.
           </p>
         </div>
@@ -61,7 +61,7 @@ useHead({
             Guest Responsibilities
           </h2>
 
-          <p class="leading-8 text-neutral-600">
+          <p class="leading-8 text-resort-muted">
             Guests are responsible for respecting resort property, facilities and other guests during their stay.
           </p>
         </div>
@@ -71,7 +71,7 @@ useHead({
             Liability
           </h2>
 
-          <p class="leading-8 text-neutral-600">
+          <p class="leading-8 text-resort-muted">
             The resort is not responsible for loss, theft or damage to personal belongings unless required by applicable law.
           </p>
         </div>
@@ -79,20 +79,20 @@ useHead({
       </div>
     </section>
 
-    <section class="bg-[#F8F7F4] py-20">
+    <section class="bg-resort-ivory py-20">
       <div class="mx-auto max-w-4xl px-6 text-center">
 
         <h2 class="mb-6 font-['Cinzel'] text-4xl">
           Need More Information?
         </h2>
 
-        <p class="mb-8 text-neutral-600">
+        <p class="mb-8 text-resort-muted">
           If you have any questions regarding reservations or resort policies, please contact our team.
         </p>
 
         <NuxtLink
           to="/contact"
-          class="inline-flex rounded-full bg-[#1D3527] px-8 py-4 text-white transition hover:bg-[#2c5139]"
+          class="inline-flex rounded-full bg-resort-forest px-8 py-4 text-white transition hover:bg-resort-mountain"
         >
           Contact Us
         </NuxtLink>

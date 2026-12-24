@@ -1,9 +1,45 @@
-<!-- app/pages/contact.vue -->
 <script setup lang="ts">
+import ResponsiveImage from '~/components/common/ResponsiveImage.vue'
+
 const settings = useWebsiteSettings()
-const mapQuery = computed(() => settings.value.address === 'Samlot District, Battambang'
-  ? 'Samlout District, Battambang, Cambodia'
-  : settings.value.address || settings.value.street_address)
+const address = computed(() => settings.value.street_address || settings.value.address)
+
+// ignore malformed links without breaking the inquiry form
+function parseMapLink(value: string) {
+  try { return new URL(value) } catch { return null }
+}
+
+// only embed google maps and use the configured street address for search
+const location = computed(() => {
+  const { map_url, site_name } = settings.value
+  const query = address.value ? [site_name, address.value].filter(Boolean).join(', ') : ''
+  const url = /^https?:\/\//i.test(map_url || '') ? parseMapLink(map_url) : null
+  const google = url?.protocol === 'https:' && ['www.google.com', 'maps.google.com', 'google.com'].includes(url.hostname)
+  const pin = google && url && (url.searchParams.get('q') || url.searchParams.get('query') || url.searchParams.get('destination'))
+  const target = encodeURIComponent(pin || query)
+  const embed = google && url?.pathname === '/maps/embed' ? url.href : ''
+  return {
+    map: embed || (target ? 'https://www.google.com/maps?output=embed&q=' + target : ''),
+    directions: embed && target ? 'https://www.google.com/maps/dir/?api=1&destination=' + target
+      : url?.href || (target ? 'https://www.google.com/maps/dir/?api=1&destination=' + target : ''),
+    search: !embed && !pin,
+  }
+})
+
+// hide contact methods that have no published destination
+const contacts = computed(() => {
+  const { phone, email, address } = settings.value
+  const number = phone?.replace(/[^+0-9]/g, '')
+  return [
+    { action: 'Call Now', detail: phone, href: number && 'tel:' + number,
+      icon: 'M4 3h4l2 5-3 2a16 16 0 0 0 7 7l2-3 5 2v4a1 1 0 0 1-1 1A18 18 0 0 1 3 4a1 1 0 0 1 1-1Z' },
+    { action: 'Send Email', detail: email, href: email && 'mailto:' + email,
+      icon: 'M3 5h18v14H3zM3 6l9 7 9-7' },
+    { action: 'Get Directions', detail: address || settings.value.site_name, href: location.value.directions,
+      icon: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0' },
+  ].filter(item => item.href)
+})
+
 useHead({
   title: () => 'Contact | ' + settings.value.site_name
 })
@@ -18,14 +54,7 @@ const { data: hero } = await useAsyncData('hero-contact', async () => {
   }
 })
 
-const toLocalIso = (d: Date) => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-const todayIso = toLocalIso(new Date())
+const todayIso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Phnom_Penh' }).format(new Date())
 
 const form = reactive({
   name: '',
@@ -61,7 +90,7 @@ const errors = reactive({
   email: '',
   checkIn: '',
   checkOut: '',
-  agree: '',
+  message: '',
   backend: ''
 })
 
@@ -69,47 +98,16 @@ const status = ref<'idle' | 'sending' | 'success' | 'error'>('idle')
 
 const isReservation = computed(() => form.inquiry === 'Room Reservation')
 
-const labelClass =
-  'mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500'
-const inputClass =
-  'w-full rounded-xl border border-neutral-200/90 bg-[#FAF9F6] px-4 py-3 text-sm text-neutral-900 outline-none transition-all placeholder:text-neutral-400 focus:border-[#17362D] focus:bg-white focus:ring-2 focus:ring-[#17362D]/15'
-
-const validate = () => {
-  Object.keys(errors).forEach((key) => {
-    errors[key as keyof typeof errors] = ''
-  })
-
-  let valid = true
-
-  if (!form.name.trim()) {
-    errors.name = 'Name is required'
-    valid = false
-  }
-  if (!form.phone.trim()) {
-    errors.phone = 'Phone is required'
-    valid = false
-  }
-  if (!form.email.trim()) {
-    errors.email = 'Email is required'
-    valid = false
-  }
-  if (isReservation.value && form.checkIn && form.checkOut && form.checkOut < form.checkIn) {
-    errors.checkOut = 'Check-out date cannot be before check-in date'
-    valid = false
-  }
-  if (!form.agree) {
-    errors.agree = 'Please accept the policy'
-    valid = false
-  }
-
-  return valid
-}
-
+// show confirmation only after the inquiry api accepts the request
 const submitContact = async () => {
   if (status.value === 'sending') return
-  if (!validate()) return
+  if (isReservation.value && form.checkOut && form.checkIn > form.checkOut) {
+    errors.checkOut = 'Choose a departure on or after your arrival.'
+    return
+  }
 
   try {
+    for (const key of Object.keys(errors) as (keyof typeof errors)[]) errors[key] = ''
     status.value = 'sending'
     errors.backend = ''
 
@@ -124,15 +122,22 @@ const submitContact = async () => {
     })
 
     status.value = 'success'
-  } catch (err: any) {
-    errors.backend =
-      err?.data?.detail ||
-      err?.data?.check_out?.[0] ||
-      'Failed to send your message. Please try again.'
+  } catch (err: unknown) {
+    const fields = (err as { data?: Record<string, unknown> })?.data
+    const keys = { name: 'name', phone: 'phone', email: 'email', message: 'message', checkIn: 'check_in', checkOut: 'check_out' }
+    for (const key of Object.keys(keys) as (keyof typeof keys)[]) {
+      const response = fields?.[keys[key]]
+      const text = Array.isArray(response) ? response[0] : response
+      if (typeof text === 'string') errors[key] = text
+    }
+    errors.backend = Object.values(errors).some(Boolean)
+      ? 'Please check the highlighted fields.'
+      : 'We could not confirm delivery. Please try again or contact the resort directly.'
     status.value = 'error'
   }
 }
 
+// clear the form when the guest starts another inquiry
 const resetForm = () => {
   form.name = ''
   form.phone = ''
@@ -145,266 +150,185 @@ const resetForm = () => {
   errors.backend = ''
   status.value = 'idle'
 }
+const { msg, translated } = useResortLanguage()
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F7F5F0] pt-28 pb-24 md:pt-32 font-['Inter',sans-serif] text-[#17362D] selection:bg-[#D4AF37]/30">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <!-- Editorial Page Header -->
-      <header class="mb-10 border-b border-[#17362D]/12 pb-7">
-        <div class="mb-2 flex items-center gap-3">
-          <span class="h-px w-8 bg-[#C8A45D]" />
-          <p class="font-['Cinzel'] text-[11px] uppercase tracking-[0.32em] text-[#9E7C38]">
-            {{ hero?.eyebrow || '1h 15m from Battambang City' }}
-          </p>
-        </div>
-        <h1 class="font-['Cinzel'] text-3xl font-medium tracking-tight text-[#17362D] sm:text-5xl">
-          {{ hero?.title || 'Contact & Directions' }}
-        </h1>
-        <p class="mt-2.5 max-w-2xl text-sm text-neutral-600">
-          {{
-            hero?.description ||
-              'Reach out for room availability, private events, or directions to our mountain sanctuary in Samlot.'
-          }}
+  <div class="contact">
+    <div class="shell">
+      <header class="introduction">
+        <p v-if="hero?.eyebrow" class="eyebrow" :lang="contentLanguage(hero.eyebrow)">{{ hero.eyebrow }}</p>
+        <h1 :lang="hero?.title ? contentLanguage(hero.title) : undefined">{{ hero?.title || msg('ContactDirections') }}</h1>
+        <p :lang="hero?.description ? contentLanguage(hero.description) : undefined">
+          {{ hero?.description || msg('GetDirectionsToTheResortOrAskUsAboutAS') }}
         </p>
       </header>
 
-      <div class="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
-        <!-- Left Card: Location Map & Direct Contact Details -->
-        <section class="rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.10)] sm:p-8">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-4">
-            <div>
-              <p class="font-['Cinzel'] text-[10px] uppercase tracking-[0.25em] text-[#9E7C38]">
-                Location
-              </p>
-              <h2 class="mt-0.5 font-['Cinzel'] text-2xl font-medium text-[#17362D]">
-                {{ settings.address }}
-              </h2>
-            </div>
-            <span class="rounded-full bg-[#FAF9F6] px-3.5 py-1 text-xs font-semibold text-[#17362D] ring-1 ring-[#17362D]/15">
-              Battambang, Cambodia
-            </span>
-          </div>
-
-          <!-- Map Container -->
-          <div class="overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#FAF9F6]">
-            <iframe
-              v-if="mapQuery"
-              :title="settings.site_name + ' location map'"
-              :src="'https://www.google.com/maps?q=' + encodeURIComponent(mapQuery) + '&output=embed'"
-              class="h-[290px] sm:h-[340px] w-full border-0"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-            />
-          </div>
-
-          <!-- Direct Contact Details -->
-          <div class="mt-6 border-t border-neutral-100 pt-6">
-            <h3 class="font-['Cinzel'] text-sm font-semibold uppercase tracking-[0.2em] text-[#17362D]">
-              Direct Contact Details
-            </h3>
-
-            <div class="mt-4 space-y-3.5 text-sm text-neutral-700">
-              <p v-if="settings.public_hours" class="whitespace-pre-line">{{ settings.public_hours }}</p>
-              <a v-if="settings.map_url" :href="settings.map_url" class="inline-block font-semibold underline">Get directions</a>
-              <div class="flex items-start gap-3">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="mt-0.5 h-4 w-4 shrink-0 text-[#C8A45D]">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-10a6 6 0 1112 0c0 4.314-6 10-6 10z" />
-                  <circle cx="12" cy="11" r="2.2" />
-                </svg>
-                <p class="leading-relaxed">
-                  {{ settings.street_address }}
-                </p>
+      <div class="columns">
+        <section class="place" aria-labelledby="resort-name">
+          <ResponsiveImage :src="hero?.background_image || '/picture/h1.jpeg'" :variants="hero?.image_variants"
+            fallback="/picture/h1.jpeg" alt="" sizes="(min-width: 1240px) 530px, (min-width: 860px) 43vw, 92vw"
+            loading="eager" fetchpriority="high" />
+          <h2 id="resort-name" :lang="contentLanguage(settings.site_name)">{{ settings.site_name }}</h2>
+          <address>
+            <template v-for="item in contacts" :key="item.action">
+              <a v-if="!item.href.startsWith('http')" :href="item.href">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
+                <span class="sr-only">{{ translated(item.action) }}</span>
+                <span :lang="contentLanguage(item.detail)">{{ item.detail }}</span>
+              </a>
+              <div v-else class="destination">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
+                <div>
+                  <p v-if="address" :lang="contentLanguage(address)">{{ address }}</p>
+                  <a :href="item.href" target="_blank" rel="noopener noreferrer">{{ translated(item.action) }} &nearr;</a>
+                </div>
               </div>
-
-              <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
-                <a
-                  v-if="settings.phone" :href="'tel:' + settings.phone.replace(/[^+0-9]/g, '')"
-                  class="inline-flex items-center gap-2 font-medium text-[#17362D] transition hover:text-[#C8A45D]"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4 shrink-0 text-[#C8A45D]">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" />
-                  </svg>
-                  <span>{{ settings.phone }}</span>
-                </a>
-
-                <a
-                  v-if="settings.email" :href="'mailto:' + settings.email"
-                  class="inline-flex items-center gap-2 font-medium text-[#17362D] transition hover:text-[#C8A45D]"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4 shrink-0 text-[#C8A45D]">
-                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6" />
-                  </svg>
-                  <span>{{ settings.email }}</span>
-                </a>
-              </div>
-            </div>
-          </div>
+            </template>
+          </address>
+          <p v-if="settings.public_hours" :lang="contentLanguage(settings.public_hours)" class="hours whitespace-pre-line">{{ settings.public_hours }}</p>
         </section>
 
-        <!-- Right Card: Direct Reservation & Event Desk Form -->
-        <form
-          class="rounded-[2rem] border border-[#17362D]/10 bg-white p-6 shadow-[0_18px_48px_-20px_rgba(23,54,45,0.12)] sm:p-8"
-          @submit.prevent="submitContact"
-        >
-          <div v-if="status === 'success'" class="py-14 text-center">
-            <div class="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-[#17362D] text-[#D4AF37] shadow-md">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="h-7 w-7">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h2 class="font-['Cinzel'] text-3xl font-medium text-[#17362D]">
-              Thank You
-            </h2>
-            <p class="mt-2.5 text-sm leading-relaxed text-neutral-600">
-              Your inquiry has been sent. Our desk will reply shortly.
-            </p>
-            <button
-              type="button"
-              @click="resetForm"
-              class="mt-7 cursor-pointer rounded-full bg-[#17362D] px-7 py-3 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] transition hover:bg-[#1f473b]"
-            >
-              Send Another Message
-            </button>
+        <form class="panel" :aria-busy="status === 'sending'" @submit.prevent="submitContact">
+          <div v-if="status === 'success'" role="status">
+            <h2>{{ msg('InquiryReceived') }}</h2>
+            <p>{{ msg('ThankYouForContactingUsThisMessageDoes') }}</p>
+            <button class="action" type="button" @click="resetForm">{{ msg('SendAnotherInquiry') }}</button>
           </div>
-
-          <div v-else class="space-y-4">
-            <div class="border-b border-neutral-200/80 pb-4 text-center">
-              <p class="font-['Cinzel'] text-[10px] uppercase tracking-[0.25em] text-[#C8A45D]">
-                Guest Desk
-              </p>
-              <h2 class="mt-1 font-['Cinzel'] text-2xl font-medium leading-snug text-[#17362D] sm:text-3xl">
-                Direct Reservation &amp; Event Desk
-              </h2>
-            </div>
-
-            <div
-              v-if="errors.backend || status === 'error'"
-              class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
-            >
-              {{ errors.backend || 'Failed to send your message. Please try again.' }}
-            </div>
-
-            <div>
-              <label :class="labelClass">Full Name</label>
-              <input
-                v-model="form.name"
-                type="text"
-                placeholder="Your full name"
-                aria-label="Full Name"
-                :class="inputClass"
-              >
-              <p v-if="errors.name" class="mt-1 pl-1 text-xs text-red-600">{{ errors.name }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Phone / Telegram</label>
-              <input
-                v-model="form.phone"
-                type="tel"
-                placeholder="+855"
-                aria-label="Phone / Telegram"
-                :class="inputClass"
-              >
-              <p v-if="errors.phone" class="mt-1 pl-1 text-xs text-red-600">{{ errors.phone }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Email</label>
-              <input
-                v-model="form.email"
-                type="email"
-                placeholder="guest@example.com"
-                aria-label="Email"
-                :class="inputClass"
-              >
-              <p v-if="errors.email" class="mt-1 pl-1 text-xs text-red-600">{{ errors.email }}</p>
-            </div>
-
-            <div>
-              <label :class="labelClass">Inquiry Type</label>
-              <div class="relative">
-                <select
-                  v-model="form.inquiry"
-                  aria-label="Inquiry Type"
-                  :class="[inputClass, 'appearance-none pr-11 cursor-pointer']"
-                >
-                  <option v-for="type in inquiryTypes" :key="type" :value="type">
-                    {{ type }}
-                  </option>
-                </select>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#17362D]/75"
-                >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </div>
-            </div>
-
-            <div v-if="isReservation" class="grid gap-3.5 pt-1 sm:grid-cols-2">
-              <div>
-                <label :class="labelClass">Check In</label>
-                <ResortDatePicker
-                  v-model="form.checkIn"
-                  placeholder="Check-in date"
-                  :min-date="todayIso"
-                  variant="admin"
-                />
-                <p v-if="errors.checkIn" class="mt-1 pl-1 text-xs text-red-600">{{ errors.checkIn }}</p>
-              </div>
-              <div>
-                <label :class="labelClass">Check Out</label>
-                <ResortDatePicker
-                  v-model="form.checkOut"
-                  placeholder="Check-out date"
-                  :min-date="form.checkIn || todayIso"
-                  variant="admin"
-                  align="right"
-                />
-                <p v-if="errors.checkOut" class="mt-1 pl-1 text-xs text-red-600">{{ errors.checkOut }}</p>
-              </div>
-            </div>
-
-            <div>
-              <label :class="labelClass">Message</label>
-              <textarea
-                v-model="form.message"
-                rows="4"
-                placeholder="Tell us about your stay, group size, or event..."
-                aria-label="Message"
-                :class="[inputClass, 'resize-none']"
-              />
-            </div>
-
-            <div class="pt-1">
-              <label class="flex cursor-pointer items-center gap-2.5 text-xs text-neutral-700">
-                <input
-                  v-model="form.agree"
-                  type="checkbox"
-                  class="h-4 w-4 rounded border-neutral-300 accent-[#17362D] cursor-pointer"
-                >
-                <span>I agree to the Privacy Policy.</span>
+          <fieldset v-else :disabled="status === 'sending'">
+            <h2>{{ msg('SendAnInquiry') }}</h2>
+            <p>{{ msg('AskAboutAStayOrEventSendingAnInquiryDo') }}</p>
+            <div class="fields">
+              <label>{{ msg('FullName') }}
+                <input v-model="form.name" autocomplete="name" required maxlength="150" pattern=".*\S.*" :aria-invalid="!!errors.name">
+                <small v-if="errors.name">{{ errors.name }}</small>
               </label>
-              <p v-if="errors.agree" class="mt-1 pl-1 text-xs text-red-600">{{ errors.agree }}</p>
+              <label>{{ msg('PhoneTelegram') }}
+                <input v-model="form.phone" type="tel" autocomplete="tel" required maxlength="40" pattern=".*\S.*" :aria-invalid="!!errors.phone">
+                <small v-if="errors.phone">{{ errors.phone }}</small>
+              </label>
+              <label>{{ msg('EmailAddress') }}
+                <input v-model="form.email" type="email" autocomplete="email" required maxlength="254" :aria-invalid="!!errors.email">
+                <small v-if="errors.email">{{ errors.email }}</small>
+              </label>
+              <label>{{ msg('InquiryType') }}
+                <select v-model="form.inquiry">
+                  <option v-for="type in inquiryTypes" :key="type" :value="type">{{ type === 'Room Reservation' ? msg('RoomAvailability') : translated(type) }}</option>
+                </select>
+              </label>
+              <template v-if="isReservation">
+                <div>
+                  <ResortDatePicker v-model="form.checkIn" :label="msg('CheckInOptional')" :placeholder="msg('Arrival')" :min-date="todayIso" variant="admin" />
+                  <small v-if="errors.checkIn">{{ errors.checkIn }}</small>
+                </div>
+                <div>
+                  <ResortDatePicker v-model="form.checkOut" :label="msg('CheckOutOptional')" :placeholder="msg('Departure')" :min-date="form.checkIn || todayIso" variant="admin" align="right" />
+                  <small v-if="errors.checkOut">{{ errors.checkOut }}</small>
+                </div>
+              </template>
+              <label class="wide">{{ msg('MessageOptional') }}
+                <textarea v-model="form.message" rows="3" :placeholder="msg('HowCanWeHelp')" :aria-invalid="!!errors.message" />
+                <small v-if="errors.message">{{ errors.message }}</small>
+              </label>
             </div>
-
-            <div class="pt-2">
-              <button
-                type="submit"
-                :disabled="status === 'sending'"
-                class="w-full rounded-full bg-[#17362D] py-3.5 text-sm font-semibold tracking-wide text-[#D4AF37] shadow-md transition hover:bg-[#1f473b] disabled:opacity-60 cursor-pointer"
-              >
-                {{ status === 'sending' ? 'Sending...' : 'Send to Telegram Desk' }}
-              </button>
+            <div class="consent">
+              <input id="consent" v-model="form.agree" type="checkbox" required>
+              <label for="consent">{{ msg('IAgreeToThe') }} <NuxtLink to="/privacy" target="_blank">{{ msg('PrivacyPolicy') }}</NuxtLink>.</label>
             </div>
-          </div>
+            <p v-if="errors.backend" role="alert">{{ errors.backend }}</p>
+            <button class="action" type="submit" aria-live="polite">{{ status === 'sending' ? msg('Sending') : msg('SendInquiry') }}</button>
+          </fieldset>
         </form>
       </div>
+
+      <figure v-if="location.map" class="map">
+        <iframe :src="location.map" :title="settings.site_name + ' location map'"
+          loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen />
+        <figcaption v-if="location.search">{{ msg('MapSearchBasedOnThePublishedResortAddr') }}</figcaption>
+      </figure>
+
+      <section class="faq">
+        <h2>{{ msg('FrequentlyAskedQuestions') }}</h2>
+        <details v-if="location.directions">
+          <summary>{{ msg('HowDoIGetToTheResort') }}</summary>
+          <p :lang="contentLanguage(address)">{{ address }}</p>
+          <a :href="location.directions" target="_blank" rel="noopener noreferrer">{{ msg('GetDirectionsLink') }}</a>
+        </details>
+        <details v-if="settings.public_hours">
+          <summary>{{ msg('WhenIsTheResortOpen') }}</summary>
+          <p class="whitespace-pre-line" :lang="contentLanguage(settings.public_hours)">{{ settings.public_hours }}</p>
+        </details>
+        <details>
+          <summary>{{ msg('DoesAnInquiryConfirmMyStay') }}</summary>
+          <p>{{ msg('NoUse') }} <NuxtLink to="/booking">{{ msg('BookYourStayLink') }}</NuxtLink> {{ msg('toCheckAvailabilityAndCompleteYourRese') }}</p>
+        </details>
+        <details>
+          <summary>{{ msg('CanIAskAboutAWeddingOrCorporateRetreat') }}</summary>
+          <p>{{ msg('SelectWeddingEventOrCorporateRetreatIn') }}</p>
+        </details>
+      </section>
     </div>
+    <aside><h2>{{ msg('PlanYourStay') }}</h2><NuxtLink class="action" to="/booking">{{ msg('BookYourStayLinkLink') }}</NuxtLink></aside>
   </div>
 </template>
+<style scoped>
+.contact {
+  --space: clamp(28px, 4vw, 56px);
+  padding-top: 72px;
+  color: var(--resort-ink);
+  background: var(--resort-ivory);
+  overflow-wrap: anywhere;
+}
+.shell { width: min(92%, 1180px); margin-inline: auto }
+.introduction { padding: var(--space) 0; text-align: center; text-wrap: balance }
+.introduction::before { content: ''; display: block; height: 2px; width: 42px; background: var(--resort-gold); margin: 0 auto 16px }
+.introduction h1 { font-family: var(--font-editorial); font-weight: 500 }
+.introduction p { max-width: 62ch; margin: 12px auto 0; color: var(--resort-muted); line-height: 1.65 }
+.introduction .eyebrow { margin: 0 auto 8px; font-size: 14px }
+.columns { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: var(--space); align-items: start }
+.contact :is(.columns,.faq) h2 { font-size: clamp(1.5rem,2.3vw,2rem); margin-bottom: 10px }
+.place img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 16px; margin-bottom: 24px }
+.place address { font-style: normal }
+.place address > a, .destination { display: flex; align-items: center; gap: 14px }
+.place svg { flex: none; width: 20px; height: 20px; stroke: var(--resort-forest); fill: none; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round }
+.destination { align-items: flex-start; margin-top: 10px; line-height: 1.65 }
+.destination svg { margin-top: 3px }
+.place a, .faq details > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--resort-forest) }
+.contact :is(.destination,.faq,.consent) a, .place a:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-color: var(--resort-gold) }
+.hours { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--resort-line) }
+.panel { min-width: 0; border-radius: 16px; border: 1px solid var(--resort-line); padding: clamp(18px, 2.4vw, 32px); background: var(--resort-surface) }
+.panel h2 + p { font-size: 15px; color: var(--resort-muted); line-height: 1.6 }
+.fields { display: grid; margin-top: 18px; gap: 14px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.map { margin-top: var(--space) }
+.map iframe { display: block; width: 100%; height: clamp(280px, 32vw, 420px); border-radius: 16px; background: var(--resort-sage); border: 1px solid var(--resort-line) }
+.map figcaption { margin-top: 8px; font-size: 13px; color: var(--resort-muted) }
+fieldset, .fields > * { min-width: 0 }
+.wide { grid-column: 1/-1 }
+.fields label { font-size: 14px; font-weight: 600 }
+.fields :is(input,textarea,select) {
+  display: block; width: 100%; min-height: 46px; margin-top: 6px; padding: 10px 12px;
+  font: 400 16px/1.5 var(--font-ui); background: var(--resort-ivory);
+  border: 1px solid var(--resort-line); border-radius: 8px; color: var(--resort-ink);
+}
+.fields textarea { resize: vertical }
+.contact :focus-visible { outline: 2px solid var(--resort-forest); outline-offset: 3px }
+.consent { display: flex; gap: 10px; align-items: center; font-size: 14px; margin: 6px 0 }
+.consent label { padding-block: 12px }
+.consent input { width: 18px; height: 18px; accent-color: var(--resort-forest) }
+form small, form [role=alert] { display: block; color: #a33223; margin-block: 6px }
+.action { display: inline-flex; justify-content: center; align-items: center; padding: 12px 24px; min-height: 48px; border-radius: 8px; color: white; background: var(--resort-forest); font-weight: 600 }
+.action:hover { background: var(--resort-mountain) }
+.action:disabled { opacity: .7; cursor: wait }
+form .action { width: 100%; margin-top: 10px }
+.faq { max-width: 800px; margin: clamp(36px,5vw,72px) auto }
+.faq h2 { text-align: center; padding-bottom: 12px }
+details { border-top: 1px solid var(--resort-line); padding-bottom: 12px }
+details:last-child { border-bottom: 1px solid var(--resort-line) }
+summary { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-weight: 600; cursor: pointer; padding: 18px 0 8px }
+summary::after { content: '+'; font-size: 20px }
+details[open] summary::after { content: '−' }
+aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; padding: 44px 16px; background: var(--resort-sage) }
+@media(min-width:768px){ .contact { padding-top: 82px } }
+@media(max-width:859px){ .columns { grid-template-columns: minmax(0,1fr) } .place img { aspect-ratio: 16/9 } }
+@media(max-width:540px){ .fields { grid-template-columns: 1fr } }
+</style>

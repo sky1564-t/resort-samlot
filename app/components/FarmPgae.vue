@@ -18,10 +18,10 @@ const { data: features, pending } = await useAsyncData<FarmFeature[]>(
 </script>
 
 <template>
-  <div class="w-full min-h-screen bg-[#FDFBF7] py-24 font-sans text-gray-900">
+  <div class="w-full min-h-screen bg-resort-ivory py-24 font-sans text-resort-ink">
     <!-- Page Header -->
     <div class="max-w-3xl mx-auto text-center px-4 mb-24">
-      <h1 class="text-4xl md:text-5xl font-serif mb-6 text-[#2C2B29]">The Resort Farm</h1>
+      <h1 class="text-4xl md:text-5xl font-serif mb-6 text-resort-ink">The Resort Farm</h1>
       <p class="text-sm md:text-base text-gray-600 leading-relaxed font-light">
         Our collection of organic herbs, seasonal vegetables, and mountain fruits is designed to add freshness, nutrition, and authentic taste to your plate. From the soil directly to Ankhusa Restaurant.
       </p>
@@ -61,10 +61,10 @@ const { data: features, pending } = await useAsyncData<FarmFeature[]>(
             index % 2 === 1 ? 'md:text-right flex flex-col md:items-end' : ''
           ]"
         >
-          <h2 class="text-2xl md:text-3xl font-serif mb-4 text-[#2C2B29]">
+          <h2 :lang="contentLanguage(item.title)" class="text-2xl md:text-3xl font-serif mb-4 text-resort-ink">
             {{ item.title }}
           </h2>
-          <p
+          <p :lang="contentLanguage(item.description)"
             :class="[
               'text-sm text-gray-600 leading-relaxed mb-6 font-light',
               index % 2 === 1 ? 'md:ml-auto' : ''
@@ -74,7 +74,7 @@ const { data: features, pending } = await useAsyncData<FarmFeature[]>(
           </p>
           <NuxtLink
             :to="item.button_link || '/booking'"
-            class="text-xs font-bold uppercase tracking-widest text-[#2C2B29] flex items-center gap-2 hover:text-green-700 transition-colors"
+            class="text-xs font-bold uppercase tracking-widest text-resort-ink flex items-center gap-2 hover:text-green-700 transition-colors"
           >
             {{ item.button_text || 'Learn More' }}
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -93,10 +93,10 @@ const { data: features, pending } = await useAsyncData<FarmFeature[]>(
     <div class="mt-32 flex justify-center">
       <NuxtLink
         to="/restaurant"
-        class="bg-[#2C2B29] text-white px-8 py-3 rounded-full text-xs font-semibold tracking-widest uppercase flex items-center gap-3 hover:bg-gray-800 transition-colors shadow-lg"
+        class="bg-resort-forest text-white px-8 py-3 rounded-full text-xs font-semibold tracking-widest uppercase flex items-center gap-3 hover:bg-gray-800 transition-colors shadow-lg"
       >
         Explore Dining
-        <span class="bg-white text-[#2C2B29] rounded-full p-1">
+        <span class="bg-resort-surface text-resort-ink rounded-full p-1">
           <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
           </svg>
