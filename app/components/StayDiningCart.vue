@@ -8,8 +8,8 @@ const { msg } = useResortLanguage()
 
 <template>
   <aside v-if="items.length" :aria-label="msg('SharedCart')" class="cart-dock pointer-events-none fixed inset-x-3 bottom-3 z-40 sm:left-auto sm:right-6 sm:w-[26rem]">
-    <details class="pointer-events-auto rounded-2xl border border-resort-gold/40 bg-resort-forest text-white shadow-xl">
-      <summary class="cursor-pointer rounded-2xl px-4 py-4 text-sm focus-visible:outline focus-visible:outline-resort-gold">
+    <details class="pointer-events-auto rounded-[32px] border border-resort-gold/40 bg-resort-forest text-white shadow-xl p-4">
+      <summary class="cursor-pointer rounded-full px-4 py-4 text-sm focus-visible:outline focus-visible:outline-resort-gold">
         <span class="inline-flex items-center gap-2 font-semibold">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <path d="M2 4h3l3 12h11l3-9H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
@@ -43,10 +43,10 @@ const { msg } = useResortLanguage()
 </template>
 
 <style scoped>
-.cart-dock { bottom: calc(12px + env(safe-area-inset-bottom)) }
+.cart-dock { bottom: calc(14px + env(safe-area-inset-bottom)); font-family: 'playfair Display'}
 summary { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; padding-block: 10px }
 summary::-webkit-details-marker { display: none }
 summary span:last-child { font-weight: 600; font-variant-numeric: tabular-nums }
 summary small { font-weight: 400; color: white; font-size: 12px }
-.cart-dock :is(button,a) { min-height: 44px; display: inline-flex; align-items: center; justify-content: center }
+.cart-dock :is(button,a) {  display: inline-flex; align-items: center; justify-content: center }
 </style>

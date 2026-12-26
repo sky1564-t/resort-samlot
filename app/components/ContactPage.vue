@@ -278,6 +278,7 @@ const { msg, translated } = useResortLanguage()
   color: var(--resort-ink);
   background: var(--resort-ivory);
   overflow-wrap: anywhere;
+  font-family: 'playfair_display';
 }
 .shell { width: min(92%, 1180px); margin-inline: auto }
 .introduction { padding: var(--space) 0; text-align: center; text-wrap: balance }
@@ -298,7 +299,7 @@ const { msg, translated } = useResortLanguage()
 .hours { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--resort-line) }
 .panel { min-width: 0; border-radius: 16px; border: 1px solid var(--resort-line); padding: clamp(18px, 2.4vw, 32px); background: var(--resort-surface) }
 .panel h2 + p { font-size: 15px; color: var(--resort-muted); line-height: 1.6 }
-.fields { display: grid; margin-top: 18px; gap: 14px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.fields { display: grid; margin-top: 18px; gap: 14px; grid-template-columns: repeat(2,minmax(0,1fr)); border-radius: 32px; }
 .map { margin-top: var(--space) }
 .map iframe { display: block; width: 100%; height: clamp(280px, 32vw, 420px); border-radius: 16px; background: var(--resort-sage); border: 1px solid var(--resort-line) }
 .map figcaption { margin-top: 8px; font-size: 13px; color: var(--resort-muted) }
@@ -308,7 +309,7 @@ fieldset, .fields > * { min-width: 0 }
 .fields :is(input,textarea,select) {
   display: block; width: 100%; min-height: 46px; margin-top: 6px; padding: 10px 12px;
   font: 400 16px/1.5 var(--font-ui); background: var(--resort-ivory);
-  border: 1px solid var(--resort-line); border-radius: 8px; color: var(--resort-ink);
+  border: 1px solid var(--resort-line); border-radius: 32px; color: var(--resort-ink);
 }
 .fields textarea { resize: vertical }
 .contact :focus-visible { outline: 2px solid var(--resort-forest); outline-offset: 3px }

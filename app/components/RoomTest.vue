@@ -26,7 +26,7 @@ const search = reactive({
   end: draft.value?.check_out || requestedEnd || addStayDays(start, 1),
   adults: draft.value?.lines[0]?.adults || 2,
   children: draft.value?.lines[0]?.children ?? 0,
-  rooms: draft.value?.lines.reduce((total, line) => total + line.quantity, 0) || 1,
+  rooms: draft.value?.lines.reduce((total, line) => total + line.quantity, 0) || 10,
 })
 type Availability = Awaited<ReturnType<typeof checkAvailability>>
 const applied = ref<typeof search>()
@@ -202,7 +202,7 @@ function roomStatus(room: Room) {
 </script>
 
 <template>
-  <section id="accommodations" class="bg-resort-ivory px-4 pb-24 pt-12 font-['Inter',sans-serif] text-resort-ink sm:px-6 lg:px-8">
+  <section id="accommodations" class="font-['playfair_display'] bg-resort-ivory px-4 pb-24 pt-12 font-['Inter',sans-serif] text-resort-ink sm:px-6 lg:px-8">
     <div class="mx-auto max-w-7xl">
       <!-- Our Rooms Section Header -->
       <div class="mb-10 text-center">
@@ -228,7 +228,7 @@ function roomStatus(room: Room) {
             <p class="mb-1 text-sm font-medium text-resort-forest">{{ msg('GuestsAndRooms') }}</p>
             <StayPartyPicker v-model:adults="search.adults" v-model:children="search.children" v-model:rooms="search.rooms" />
           </div>
-          <button type="submit" :disabled="searching || pending" class="resort-action">
+          <button type="submit" :disabled="searching || pending" class="resort-action ">
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
             {{ searching ? msg('Searching') : msg('SearchStays') }}
           </button>
@@ -262,18 +262,18 @@ function roomStatus(room: Room) {
           </div>
           <p v-else-if="pending" aria-busy="true" role="status" class="resort-state">Loading accommodations…</p>
           <p v-else-if="!rooms.length" class="resort-state">No accommodations are currently listed.</p>
-          <div v-else class="grid gap-6 md:grid-cols-3">
+          <div v-else class="grid gap-6 md:grid-cols-3 ">
             <article v-for="room in rooms" :key="room.slug" class="resort-card flex flex-col">
               <RoomPhotoGallery :room="room" :sizes="roomImageSizes" />
               <div class="flex flex-1 flex-col p-[var(--card-pad)]">
-                <div class="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 :lang="contentLanguage(room.name)" class="type-product font-['Cinzel'] text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
+                <div class="flex flex-wrap items-baseline justify-between gap-2 ">
+                  <h2 :lang="contentLanguage(room.name)" class="type-product  text-2xl font-medium leading-snug"><NuxtLink :to="{ path: '/rooms/' + room.slug, query: { checkIn: search.start, checkOut: search.end } }" class="hover:underline">{{ room.name }}</NuxtLink></h2>
                   <p class="text-sm"><strong class="type-price">{{ money((!changed && inventory[room.id]?.nightly_rate) || room.price_per_night) }}</strong> {{ msg('night') }}<span v-if="changed || !inventory[room.id]?.nightly_rate" class="block text-xs text-resort-muted">{{ msg('ListedRate') }}</span></p>
                 </div>
                 <RoomFeatures :room="room" expandable />
                 <div class="mt-auto pt-4">
-                  <p class="resort-availability text-sm" :data-review="changed || searching ? 'unknown' : String(!remaining(room.id))">{{ roomStatus(room) }}</p>
-                  <div class="mt-3 flex items-center justify-between gap-3 border-t border-resort-line pt-3">
+                  <p class="resort-availability text-sm " :data-review="changed || searching ? 'unknown' : String(!remaining(room.id))">{{ roomStatus(room) }}</p>
+                  <div class="mt-3 flex items-center justify-between gap-3 border-t border-resort-line pt-3 ">
                     <span class="text-sm font-medium">{{ quantities[room.id] ? msg('RoomsSelected') : msg('AddRoom') }}</span>
                     <div class="flex items-center gap-3">
                       <button type="button" :aria-label="`Remove one ${room.name} room`" :disabled="!quantities[room.id]" class="size-11 rounded-full border border-resort-forest/30 disabled:opacity-40" @click="adjust(room, -1)">−</button>
@@ -321,7 +321,7 @@ function roomStatus(room: Room) {
   align-items:center;
   gap:6px;
   padding:3px 10px;
-  border-radius:8px;
+  border-radius:32px;
   background:var(--resort-sage);
   color:var(--resort-forest);
   font-weight:600;

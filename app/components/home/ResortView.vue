@@ -62,10 +62,10 @@ onBeforeUnmount(() => observer?.disconnect())
           </button>
         </div>
         <h2 id="mountain-heading">{{ t('Mornings in the hills of Samlot','ពេលព្រឹកលើភ្នំសំឡូត') }}</h2>
-        <p>{{ t('In Samlot, Battambang, the morning mist lifts slowly from the trees. From the hillside, watch the light move across the valley.', 'នៅសំឡូត ខេត្តបាត់ដំបង អ័ព្ទពេលព្រឹករសាត់បន្តិចម្តងៗពីលើដើមឈើ។ ពីចង្កេះភ្នំ អ្នកអាចគយគន់ពន្លឺថ្ងៃលើជ្រលងភ្នំ។') }}</p>
-        <NuxtLink to="/rooms#accommodations" class="discover">
+        <!-- <p>{{ t('In Samlot, Battambang, the morning mist lifts slowly from the trees. From the hillside, watch the light move across the valley.', 'នៅសំឡូត ខេត្តបាត់ដំបង អ័ព្ទពេលព្រឹករសាត់បន្តិចម្តងៗពីលើដើមឈើ។ ពីចង្កេះភ្នំ អ្នកអាចគយគន់ពន្លឺថ្ងៃលើជ្រលងភ្នំ។') }}</p> -->
+        <!-- <NuxtLink to="/rooms#accommodations" class="discover">
           {{ t('Discover our stays','មើលកន្លែងស្នាក់នៅ') }} <span aria-hidden="true">&rarr;</span>
-        </NuxtLink>
+        </NuxtLink> -->
       </div>
 
       <div v-for="(photos, group) in groups" :key="group" :tabindex="group ? 0 : undefined"
@@ -127,12 +127,12 @@ onBeforeUnmount(() => observer?.disconnect())
 .night .switcher [aria-pressed=true], .night .discover { background: var(--resort-gold); color: var(--resort-forest) }
 .story h2 {
   margin: clamp(18px, 2vw, 30px) 0 16px;
-  font-size: clamp(36px, 4vw, 62px);
-  line-height: 1.06;
+  font-size: clamp(30px, 4vw, 62px);
+  line-height: 1.5;
   letter-spacing: -.035em;
 }
 .story p { font-size: clamp(15px, 1.2vw, 18px); line-height: 1.7; opacity: .84; max-width: 48ch }
-.discover { margin-top: 24px; min-height: 50px; border-radius: 9px; padding-inline: 22px; font-size: 15px; gap: 22px }
+.discover { margin-top: 24px; min-height: 50px; border-radius: 999px; padding-inline: 22px; font-size: 15px; gap: 22px }
 .discover span { font-size: 21px; color: var(--resort-gold) }
 .night .discover span { color: inherit }
 .landscape { position: relative; padding: 0 0 5% 7% }

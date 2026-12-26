@@ -33,7 +33,7 @@ const { data: collections, pending, error, refresh } = useLazyAsyncData('home-me
             </figure>
             <header v-home-reveal>
               <p class="eyebrow">{{ t('Dining at Samlot', 'អាហារនៅសំឡូត') }}</p>
-              <h2 id="table-title">{{ t('A taste of Samlot', 'រសជាតិនៃសំឡូត') }}</h2>
+              <h2 id="table-title" class="font-['Cinzel',serif]">{{ t('A taste of Samlot', 'រសជាតិនៃសំឡូត') }}</h2>
               <NuxtLink class="resort-action" to="/rooms#full-menu">
                 {{ t('Explore Menu', 'មើលមុខម្ហូប') }} <span aria-hidden="true">&rarr;</span>
               </NuxtLink>
@@ -66,7 +66,7 @@ const { data: collections, pending, error, refresh } = useLazyAsyncData('home-me
 
 <style scoped>
 
-.dining { background: var(--resort-sage); color: var(--resort-ink) }
+.dining { background: var(--resort-sage); color: var(--resort-ink) ; font-family: 'playfair display';}
 </style>
 
 <style scoped>
@@ -80,12 +80,14 @@ const { data: collections, pending, error, refresh } = useLazyAsyncData('home-me
   align-items:center;
   gap:clamp(24px,4vw,72px);
   padding-block:clamp(32px,5vw,72px);
+
 }
-.eyebrow { font:600 12px/1.7 var(--font-ui); color:var(--resort-brass,#795621) }
-.eyebrow:lang(en) { letter-spacing:.16em; text-transform:uppercase }
+
+.eyebrow { font:600 8px var(--font-ui); color:var(--resort-brass,#795621) }
+.eyebrow:lang(en) { font-size: 14px; font-weight: 600; text-transform: uppercase;}
 .table-layout h2 { margin:8px 0 24px; font-size:clamp(30px,3.3vw,46px); text-wrap:balance; line-height:1.2 }
 .table-layout h2:lang(km) { line-height:1.65 }
-.table-layout .resort-action { gap:16px }
+.table-layout .resort-action { gap:16px ; border-radius: 999px;}
 .table-layout :deep(.menu-grid) {
   width:100%; max-width:none; margin:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px;
 }

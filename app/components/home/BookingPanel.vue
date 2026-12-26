@@ -36,7 +36,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="resort-wrap booking-panel">
+  <div class="resort-wrap booking-panel ">
     <nav aria-label="Plan your visit">
       <a href="#stay-fields" aria-current="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V6m0 8h18v5M6 14V9h5v5m2 0V9h5a3 3 0 0 1 3 3v2"/></svg>
@@ -80,23 +80,25 @@ async function submit() {
   margin-top: clamp(14px, 1.5vw, 24px);
   background: var(--resort-surface);
   color: var(--resort-forest);
-  border-radius: var(--radius-panel);
+  border-radius: 32px;
   padding: 0 clamp(14px, 2vw, 32px) 24px;
   box-shadow: 0 14px 40px #112c211a, 0 2px 6px #112c210a;
+  font-family: 'Playfair Display';
+  
 }
 nav, nav a, .search-action { display: flex; align-items: center; gap: 9px }
-nav { gap: clamp(14px, 3vw, 36px); border-bottom: 1px solid var(--resort-line) }
+nav { gap: clamp(14px, 3vw, 36px); border-bottom: 1px solid var(--resort-line) ; padding-top: 10px; }
 nav a { min-height: 58px; font-size: 15px; font-weight: 600; color: var(--resort-muted); border-bottom: 3px solid transparent }
 nav a[aria-current], nav a:hover { border-color: var(--resort-gold); color: var(--resort-forest) }
 nav span { margin-left: auto; font-size: 13px; white-space: nowrap; font-weight: 600 }
 svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 form { display: grid; grid-template-columns: 1fr 1fr 1.2fr auto; gap: 16px; align-items: end; padding-top: 18px; scroll-margin-top: 120px }
 .field { min-width: 0 }
-.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px }
-.field :deep(> div > button) { height: 52px; border: 1px solid var(--resort-line); border-radius: 9px; color: var(--resort-forest); padding: 0 13px }
+.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px ; margin-left: 12px; }
+.field :deep(> div > button) { height: 52px; border: 1px solid var(--resort-line); border-radius: 999px; color: var(--resort-forest); padding: 0 13px }
 .field :deep(> div > button:hover) { border-color: var(--resort-forest) }
 .field :deep([role=group]) { top: auto; bottom: calc(100% + 10px); max-height: 58svh; overflow: auto; width: min(320px, 100vw - 60px) }
-.search-action { justify-content: center; height: 52px; padding: 0 22px; border-radius: 9px; background: var(--resort-forest); color: white; font-size: 14px; font-weight: 600 }
+.search-action { justify-content: center; height: 52px; padding: 0 22px; border-radius: 999px; background: var(--resort-forest); color: white; font-size: 14px; font-weight: 600 }
 .search-action svg { color: var(--resort-gold) }
 .search-action:hover { background: var(--resort-mountain) }
 .search-action:disabled { opacity: .6 }

@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
 <template>
   <header :lang="kh ? 'km' : 'en'" class="site-nav"
     :class="[
-      'left-0 top-0 z-[1000] w-full transition-all duration-300 ease-in-out px-4 sm:px-6 md:px-8 xl:px-12 font-[\'Inter\',sans-serif]',
+      'left-0 top-0 z-[1000] w-full transition-all duration-300 ease-in-out px-4 sm:px-6 md:px-8 xl:px-12 font-[\'Raleway\',sans-serif]',
       route.path === '/' ? 'home-nav' : '',
       solidRoutes.has(route.path) ? '!bg-resort-forest' : '',
       route.path === '/booking' ? 'max-lg:!fixed max-lg:!h-16 max-lg:!bg-resort-forest max-lg:!bg-none' : '',
@@ -122,11 +122,11 @@ onBeforeUnmount(() => {
     ]"
   >
     <div
-      class="mx-auto grid h-full max-w-[1400px] grid-cols-[minmax(0,1fr)_auto] items-center xl:grid-cols-[1fr_auto_1fr]"
+      class="mx-auto grid h-full max-w-[1400px] grid-cols-[minmax(0,1fr)_auto] items-center xl:grid-cols-[1.2fr_auto_1.2fr]"
     >
       <!-- Desktop Left Navigation -->
-      <nav aria-label="Primary Navigation" class="hidden xl:flex">
-        <ul class="flex items-center gap-3 xl:gap-5">
+      <nav aria-label="Primary Navigation" class="hidden xl:flex font-['Cinzel']">
+        <ul class="flex items-center gap-3 xl:gap-5 ">
           <template v-for="link in primaryLinks" :key="link.path">
             <li v-if="link.path === '/gallery'">
               <CommonDiscoverMenu :is-active="isLinkActive" />
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
         <NuxtLink
           prefetch-on="interaction"
           to="/rooms#accommodations"
-          class="hidden xl:inline-flex items-center whitespace-nowrap stay-link rounded-full bg-resort-forest ring-1 ring-resort-gold/60 px-5 py-2.5 xl:px-6 xl:py-3 font-['Inter'] text-xs xl:text-sm font-semibold text-white transition-colors hover:bg-resort-botanical"
+          class="hidden xl:inline-flex items-center whitespace-nowrap stay-link rounded-full bg-resort-forest ring-1 ring-resort-gold/60 px-5 py-2.5 xl:px-6 xl:py-3 font-['playfair Display'] text-xs xl:text-sm font-semibold text-white transition-colors hover:bg-resort-botanical"
         >
           {{ t('Plan Your Stay','រៀបចំការស្នាក់នៅ') }}
         </NuxtLink>
@@ -358,8 +358,8 @@ onBeforeUnmount(() => {
 }
 .language span { grid-area:1/1; opacity:0 }
 .language .visible { opacity:1 }
-.site-nav .stay-link { min-width:150px; justify-content:center; background:var(--resort-gold); color:#fff }
-.site-nav .stay-link:hover { background:var(--resort-forest) }
+.site-nav .stay-link { min-width:150px; justify-content:center; background:none; color:#fff }
+.site-nav .stay-link:hover { background:rgb(5, 117, 39) }
 @media (prefers-reduced-motion:no-preference) {
   :global(html.switching-language .site-nav .language) { view-transition-name: resort-language }
   .language span { transition:opacity 220ms ease, transform 280ms ease; transform:translateY(4px) }

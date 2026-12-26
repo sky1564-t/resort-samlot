@@ -144,6 +144,7 @@ async function inspect(item: Card) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-rows: auto;
   gap: var(--card-gap);
+  font-family: 'playfair_display';
 }
 .menu-card, .skeleton {
   --pad: clamp(12px, 1.25vw, 18px);

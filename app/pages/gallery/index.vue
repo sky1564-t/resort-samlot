@@ -218,8 +218,8 @@ const { msg, translated } = useResortLanguage()
         <div class="stage" @touchstart="start = $event.touches.length === 1 ? $event.touches[0] : undefined" @touchend="swipe">
           <button v-if="gallery.length > 1" :aria-label="msg('Previous')" @click="show(index - 1)">‹</button>
           <p v-if="failed" role="alert">{{ msg('MediaUnavailable') }} <button class="underline" @click="failed = false">{{ msg('Retry') }}</button></p>
-          <img v-else-if="active.type === 'image'" :key="active.src" :src="active.src" :alt="label(active.title, index)" @error="failed = true">
-          <video v-else :key="active.src" :src="active.src" :poster="active.poster" controls playsinline autoplay @error="failed = true" />
+          <img v-else-if="active.type === 'image'" :key="`image-${active.src}`" :src="active.src" :alt="label(active.title, index)" @error="failed = true">
+          <video v-else :key="`video-${active.src}`" :src="active.src" :poster="active.poster" controls playsinline autoplay @error="failed = true" />
           <button v-if="gallery.length > 1" :aria-label="msg('Next')" @click="show(index + 1)">›</button>
         </div>
         <p aria-live="polite">{{ caption(active.title) }}</p>
@@ -242,7 +242,6 @@ const { msg, translated } = useResortLanguage()
 .panorama::after { content: ''; background: linear-gradient(95deg,rgba(5,30,25,.87),rgba(5,30,25,.19)); z-index: -1 }
 .album .panorama .gallery-title {
   color: white;
-  font: 600 clamp(1.75rem, 1.4rem + 1.5vw, 2.625rem)/1.18 var(--font-ui);
   letter-spacing: -.035em;
   text-wrap: balance;
 }
@@ -256,7 +255,7 @@ const { msg, translated } = useResortLanguage()
 .toolbar, .filters, .layouts, .more, .invite, .topline, .strip, .caption { display: flex; align-items: center }
 .toolbar, .topline, .caption { justify-content: space-between }
 .toolbar { margin: 24px auto; gap: 12px; flex-wrap: wrap }
-.filters { flex-wrap: wrap; gap: 4px }
+.filters { flex-wrap: wrap; gap: 4px; font-family: 'Playfair Display'; }
 .album button, .album a { min-height: 44px }
 .album :focus-visible { outline: 3px solid currentColor; outline-offset: 3px }
 .filters button, .more button, .invite a { border-radius: 24px; padding: 10px 18px; font-weight: 600 }

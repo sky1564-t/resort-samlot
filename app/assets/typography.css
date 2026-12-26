@@ -5,12 +5,21 @@
   font-weight: 400 700;
   font-display: swap;
 }
+
+@font-face {
+  font-family: "Raleway";
+  src: url("/fonts/raleway/raleway-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Resort Playfair";
   src: url("/fonts/playfair-display/playfair-display-latin-wght-normal.woff2") format("woff2");
   font-weight: 400 700;
   font-display: swap;
 }
+
 @font-face {
   font-family: "Resort Kantumruy";
   src: url("/fonts/kantumruy-pro/kantumruy-pro-khmer-wght-normal.woff2") format("woff2");
@@ -18,6 +27,7 @@
   font-display: swap;
   unicode-range: U+1780-17FF, U+19E0-19FF, U+200B-200D, U+25CC;
 }
+
 @font-face {
   font-family: "Resort Moul";
   src: url("/fonts/moul/moul-khmer-400-normal.woff2") format("woff2");
@@ -28,9 +38,9 @@
 
 /* the drawer and gallery lightbox are teleported outside the page */
 :is(.resort-site, .resort-menu, .resort-lightbox) {
-  --font-ui: "Resort Inter", "Resort Kantumruy", "Khmer OS System", sans-serif;
-  --font-editorial: "Resort Playfair", "Resort Kantumruy", Georgia, serif;
-  --font-hero: "Resort Playfair", "Resort Moul", "Resort Kantumruy", Georgia, serif;
+  --font-ui: "Resort Inter", "Resort Kantumruy", "Khmer OS System","Raleway","Cinzel" sans-serif;
+  --font-editorial: "Resort Playfair", "Resort Kantumruy","Cinzel", Georgia, serif;
+  --font-hero: "Resort Playfair", "Resort Moul","Cinzel", "Resort Kantumruy", Georgia, serif;
   --type-hero: clamp(2.375rem, 1.49rem + 3.77vw, 4.5rem);
   --type-h1: clamp(2rem, 1.583rem + 1.78vw, 3rem);
   --type-h2: clamp(1.75rem, 1.4375rem + 1.333vw, 2.5rem);
@@ -47,67 +57,122 @@
   font-size: var(--type-body);
   line-height: var(--leading-body);
 }
+
 @media (min-width: 1024px) {
-  .resort-site { --type-nav: .875rem }
+  .resort-site {
+    --type-nav: .875rem
+  }
 }
-:is(.resort-site, .resort-menu, .resort-lightbox) :is([class*="font-["], .font-serif, .font-sans, button, input, textarea, select) {
-  font-family: var(--font-ui);
-}
-.resort-site main :is(h1,h2,h3), .resort-site .site-footer h4 {
-  font-family: var(--font-editorial);
+
+
+
+.resort-site main :is(h1, h2, h3),
+.resort-site .site-footer h4 {
+  font-family:'playfair_display';
   font-weight: 500;
   line-height: 1.22;
   letter-spacing: -.018em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.resort-site main h1 { font-size: var(--type-h1) }
-.resort-site main h2 { font-size: var(--type-h2) }
-.resort-site main h3, .resort-site .site-footer h4 { font-size: var(--type-h3) }
+
+.resort-site main h1 {
+  font-size: var(--type-h1)
+}
+
+.resort-site main h2 {
+  font-size: var(--type-h2)
+}
+
+.resort-site main h3,
+.resort-site .site-footer h4 {
+  font-size: var(--type-h3)
+}
+
 .resort-site main .type-hero {
   font-family: var(--font-hero);
   font-size: var(--type-hero);
   line-height: 1.13;
   letter-spacing: -.025em;
 }
+
 .resort-site main .type-product {
   font: 600 var(--type-product)/1.35 var(--font-ui);
   letter-spacing: normal;
   text-wrap: pretty;
 }
+
 .resort-site main .type-price {
   font: 600 var(--type-price)/1.3 var(--font-ui);
   font-variant-numeric: tabular-nums;
   letter-spacing: -.015em;
 }
+
 .resort-site main :is(.type-body, .story > p, .intro, .info > p, .khmer, p.text-sm:not(.uppercase)),
 .resort-site :is(input, textarea, select):not([type=checkbox], [type=radio], [type=range], [type=hidden]) {
   font-size: var(--type-body);
   line-height: var(--leading-body);
 }
+
 .resort-site main :is(.type-caption, figcaption, small, .category, .stock, .text-xs, .field > span),
 .resort-site .site-footer :is(address, small, .text-xs) {
   font-size: var(--type-caption);
   line-height: 1.5;
 }
-.resort-site .site-nav nav a, .resort-menu nav a, .resort-site .site-footer li a {
+
+.resort-site .site-nav nav a,
+.resort-menu nav a,
+.resort-site .site-footer li a {
   font: 600 var(--type-nav)/1.5 var(--font-ui);
   letter-spacing: normal;
 }
+
 .resort-site main :is(button:not([aria-label], [data-stepper]), .add, .discover, .guide-link, a.rounded-full, .collection-heading a),
-.resort-site .site-nav .stay-link, .resort-site .site-footer button, .resort-menu a[href="/booking"] {
+.resort-site .site-nav .stay-link,
+.resort-site .site-footer button,
+.resort-menu a[href="/booking"] {
   font: 600 var(--type-button)/1.4 var(--font-ui);
   text-transform: none;
   letter-spacing: normal;
+
 }
-.resort-site .booking-panel .field button span { font-family: var(--font-ui) }
-.resort-site main .type-price small { font-size: var(--type-caption); font-weight: 400; letter-spacing: normal }
-.resort-site main .type-price { max-inline-size: 100% }
-.resort-site main .booking-panel .field button[aria-expanded] { font-size: var(--type-nav) }
-.resort-site main .booking-panel .field button[aria-expanded] span { font-size: inherit }
-.resort-site .site-footer address, .resort-site .site-footer p { font-size: var(--type-caption) }
-.resort-site .site-footer p[lang="km"] { font-size: var(--type-body) }
-.resort-site main .type-price, .resort-site main .type-product { min-width: 0; overflow-wrap: anywhere }
+
+.resort-site .booking-panel .field button span {
+  font-family: var(--font-ui)
+}
+
+.resort-site main .type-price small {
+  font-size: var(--type-caption);
+  font-weight: 400;
+  letter-spacing: normal
+}
+
+.resort-site main .type-price {
+  max-inline-size: 100%
+}
+
+.resort-site main .booking-panel .field button[aria-expanded] {
+  font-size: var(--type-nav)
+}
+
+.resort-site main .booking-panel .field button[aria-expanded] span {
+  font-size: inherit
+}
+
+.resort-site .site-footer address,
+.resort-site .site-footer p {
+  font-size: var(--type-caption)
+}
+
+.resort-site .site-footer p[lang="km"] {
+  font-size: var(--type-body)
+}
+
+.resort-site main .type-price,
+.resort-site main .type-product {
+  min-width: 0;
+  overflow-wrap: anywhere
+}
 
 /* preserve khmer clusters and use the latin face for embedded prices and names */
 :is(.resort-site, .resort-menu, .resort-lightbox) :lang(km) {
@@ -116,11 +181,30 @@
   line-height: var(--leading-km) !important;
   word-break: normal;
 }
-.resort-site main .type-hero:lang(km) { font-weight: 400 }
-.resort-site main :is(.type-product, .type-body):lang(km) { text-wrap: wrap }
+
+.resort-site main .type-hero:lang(km) {
+  font-weight: 400
+}
+
+.resort-site main :is(.type-product, .type-body):lang(km) {
+  text-wrap: wrap
+}
 
 /* keep prices aligned and mixed script labels legible on compact cards */
-.resort-site :is(.type-price, output, .stepper input) { font-variant-numeric: tabular-nums lining-nums }
-.resort-site main .collection-heading p:lang(km) { font-size: var(--type-body) }
-.resort-site main .menu-card .status small:lang(km) { font: 400 .8125rem/var(--leading-km) var(--font-ui) }
-.resort-site main .resort-prose { max-width: 63ch; color: var(--resort-muted); text-wrap: pretty }
+.resort-site :is(.type-price, output, .stepper input) {
+  font-variant-numeric: tabular-nums lining-nums
+}
+
+.resort-site main .collection-heading p:lang(km) {
+  font-size: var(--type-body)
+}
+
+.resort-site main .menu-card .status small:lang(km) {
+  font: 400 .8125rem/var(--leading-km) var(--font-ui)
+}
+
+.resort-site main .resort-prose {
+  max-width: 63ch;
+  color: var(--resort-muted);
+  text-wrap: pretty
+}

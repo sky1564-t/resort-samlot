@@ -84,22 +84,24 @@ function stayPath(room: Room) {
 .resort-card { display:flex; flex-direction:column; min-width:0; container-type:inline-size }
 .resort-media { position:relative; flex:none; aspect-ratio: 3 / 2 }
 .resort-media img { object-position:center 60% }
-.rate { position:absolute; left:14px; bottom:14px; display:flex; align-items:center; gap:5px; padding:7px 12px; border-radius:7px; background:var(--resort-surface); color:var(--resort-forest); font-size:13px; line-height:1.4; font-variant-numeric:tabular-nums }
+.rate { position:absolute; left:14px; bottom:14px; display:flex; align-items:center; gap:5px; padding:7px 12px; border-radius:99px; background:var(--resort-surface) ; color:var(--resort-forest);background: color-mix(in srgb, var(--resort-surface) 75%, transparent); font-size:13px; line-height:1.4; font-variant-numeric:tabular-nums }
 .rate strong { font-size:19px; font-weight:650 }
 .details { padding:clamp(16px,5.5cqw,24px); display:flex; flex:1; flex-direction:column; overflow-wrap:anywhere }
 .details h3 {
-  font-family:var(--font-ui);
+  font-family:"Cinzel";
   font-size:clamp(18px,5cqw,21px);
   font-weight:600;
   line-height:1.35;
   letter-spacing:-.01em;
+  
 }
+
 .details :lang(km) { line-height:1.85; letter-spacing:0 }
-.details p { font-size:14px; color:var(--resort-muted); margin-bottom:16px }
+.details p { font-size:14px; color:var(--resort-muted); margin-bottom:16px; }
 svg { flex:none; width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
 .actions { margin-top:auto; padding-top:16px; border-top:1px solid var(--resort-line); display:flex; align-items:center; justify-content:space-between; gap:14px }
 .actions a { min-height:44px; display:flex; align-items:center; justify-content:center; text-align:center }
-.actions .resort-action { gap:10px; padding-inline:15px; white-space:nowrap }
+.actions .resort-action { gap:10px; padding-inline:15px; white-space:nowrap;border-radius: 999px; font-family: 'playfair display'; }
 .actions .resort-link { font-size:14px }
 @container (max-width:390px) {
   .actions { flex-direction:column; align-items:stretch; gap:2px; padding-top:12px }
